@@ -93,7 +93,8 @@ All dependency versions are verified at install time in R1 and written to TEST_L
 | Changed-24h strip, glow/fade wiring, diff view, treemap | R9 |
 | Search, filters, sort, Ctrl+K, duplicates, compare, orphans | R10 |
 | Settings, accessibility, error states, local-only note, window memory | R11 |
-| Visual polish against the four traits | R12 |
+| Honeycomb map of the whole vault (replaces Visual polish) | R12 |
+| One merged honeycomb: no lines, Tetris packing, dividers, colour by project | R12b |
 | Network Dashboard tile and launch button | R13 |
 | Packaging, shortcut, version labels | R14 |
 | Full verification, performance report, honest dashboard report | R15 |
@@ -169,7 +170,9 @@ Version label per round: V0.R.0 (R6 = V0.6.0); the final verified build is V1.0.
 
 **R11: Settings, accessibility, errors (V0.11.0).** Settings screen, keyboard navigation, font scale, reduce-motion, error states, permanent local-only note, single-instance lock. *Done when:* axe-core has no serious violations; a keyboard-only run reaches every pane; each failure-injection case ends in a clear message, not a crash.
 
-**R12: Visual polish (V0.12.0).** Audit against the four traits and `references/`; typography, spacing, depth, motion tuning. *Done when:* a written trait-by-trait scorecard with screenshots exists and Colin's R6 feedback is addressed.
+**R12: Honeycomb redesign (V0.12.0)** (replaces Visual polish after Colin's R6 look review). Whole-vault honeycomb map, depth shading, click = zoom + note panel, fixed left tree, no top bar, one shared version. Full spec and done-when: `TWEAKS.md` V0.12.0.
+
+**R12b: Honeycomb merge (V0.12.1)** (Colin's feedback on the R12 build, 2026-12-21). No connector lines; combs Tetris-pack into ONE continuous honeycomb (any orientation, no gaps); thicker dividers between folder sections; hover or click highlights a whole section; colour by project with a legend and depth shading kept inside each colour. Full spec and done-when: `TWEAKS.md` V0.12.1.
 
 **R13: Network Dashboard tile (V0.13.0).** The Hive writes `status.json`; the dashboard shows running state, last change time, memory health and a launch button. Back up edited dashboard files first; minimal change; ask Colin before anything beyond a small, self-contained addition. *Done when:* the dashboard shows the tile with correct live values (screenshot) and the launch button starts The Hive; the dashboard's own checks still pass.
 

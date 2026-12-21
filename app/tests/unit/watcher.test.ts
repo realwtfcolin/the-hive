@@ -75,6 +75,7 @@ describe('watcher with fake-claude', () => {
     const before = treeHash(s.dir);
     fake(s.dir, 'create', 'gamma');
     await s.waitFor(() => s.events.some((e) => e.kind === 'created' && e.path === 'gamma.md'));
+    expect(treeHash(s.dir)).not.toBe(before); // fake-claude changed it; the watcher itself did not (see tree-hash test)
     fake(s.dir, 'edit', 'gamma');
     await s.waitFor(() => s.events.some((e) => e.kind === 'modified' && e.path === 'gamma.md'));
     const mod = s.events.find((e) => e.kind === 'modified')!;
@@ -88,7 +89,8 @@ describe('watcher with fake-claude', () => {
     fake(s.dir, 'delete', 'delta');
     await s.waitFor(() => s.events.some((e) => e.kind === 'deleted' && e.path === 'delta.md'));
     expect(s.events.map((e) => e.kind)).toEqual(['created', 'modified', 'renamed', 'deleted']);
-    expect(treeHash(s.dir)).not.toBe(before); // fake-claude changed it; the watcher itself did not (see tree-hash test)
+    // create, edit, rename and delete of one file ends exactly where it started, so the tree hash is back to `before` (this used to assert "not equal", which could never hold)
+    expect(treeHash(s.dir)).toBe(before);
   });
 
   it('partial write yields one event with the complete content', async () => {
@@ -153,6 +155,22 @@ describe('watcher with fake-claude', () => {
   });
 });
 
+describe('snapshot store, many writes at once', () => {
+  // R4 fix: a burst writes snapshots in parallel. Each put() used to load its own copy of the index (the last one won, entries were lost) and rewrote the index every time.
+  it('keeps every snapshot of a parallel burst and saves the index once flushed', async () => {
+    const d = tmp('hive-p-');
+    cleanups.push(() => fs.rmSync(d, { recursive: true, force: true }));
+    const store = new SnapshotStore(new AppData(d));
+    const texts = Array.from({ length: 200 }, (_v, i) => 'note number ' + i);
+    const hashes = await Promise.all(texts.map((x) => store.put(x, 1000)));
+    await store.flush();
+    expect(await store.count()).toBe(200);
+    const again = new SnapshotStore(new AppData(d));
+    expect(await again.count()).toBe(200);
+    expect(await again.get(hashes[137])).toBe('note number 137');
+  });
+});
+
 describe('retention', () => {
   it('evicts oldest first when over the size cap, and by age', async () => {
     const d = tmp('hive-r-');
@@ -165,7 +183,8 @@ describe('retention', () => {
     expect(await store.get(h1)).toBeNull();
     expect(await store.get(h2)).toBe('b'.repeat(10));
     expect(await store.count()).toBe(2);
-    const aged = new SnapshotStore(new AppData(d), { maxBytes: 1e9, maxAgeMs: 1500 });
+    const aged = new SnapshotStore(new AppData(d), { maxBytes: 1e9, maxAgeMs: 1000 });
+    // now 3200, max age 1000: h2 (time 2000) is 1200 old and goes; h3 (time 3000) is 200 old and stays (the limit used to be 1500, which kept h2)
     expect(await aged.prune(3200)).toEqual([h2]);
     expect(await aged.get(h3)).toBe('c'.repeat(10));
   });

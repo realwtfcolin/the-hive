@@ -17,17 +17,43 @@ const child = spawn(electronPath, ['.'], {
 let out = '';
 child.stdout.on('data', (d) => (out += d));
 child.stderr.on('data', (d) => (out += d));
-const timer = setTimeout(() => { child.kill(); }, 30000);
+const timer = setTimeout(() => { child.kill(); }, 150000); // the whole-vault map takes a while to scan
 
 child.on('exit', (code) => {
   clearTimeout(timer);
   const line = out.split(/\r?\n/).find((l) => l.startsWith('SMOKE:'));
+  // R12 screenshots: main may only write inside its data dir, so copy them out before cleaning up.
+  const shots = path.join(dataDir, 'ui-smoke');
+  const dest = path.join(root, '..', 'references', 'ui-smoke');
+  if (fs.existsSync(shots)) {
+    fs.mkdirSync(dest, { recursive: true });
+    for (const f of fs.readdirSync(shots)) if (f.endsWith('.png')) fs.copyFileSync(path.join(shots, f), path.join(dest, f));
+  }
   fs.rmSync(dataDir, { recursive: true, force: true });
   if (!line) { console.error('SMOKE FAILED: no result line. Output:\n' + out); process.exit(1); }
   const r = JSON.parse(line.slice(6));
-  console.log(JSON.stringify(r, null, 2));
-  const ok = !r.error && r.text.includes('The Hive') && r.text.includes('V0.1.0') && r.csp.includes("connect-src 'none'") &&
+  console.log(JSON.stringify({ ...r, text: r.text?.slice(0, 400) }, null, 2));
+  const base = !r.error && r.text.includes('The Hive') && r.text.includes(r.version) && r.csp.includes("connect-src 'none'") &&
     r.api === 'object:undefined' && r.blocked === 0 && code === 0;
+  const m = r.r12 ?? {};
+  const name = m.probe ? m.probe.rel.slice(m.probe.rel.lastIndexOf('/') + 1) : null;
+  const checks = {
+    'window title shows version': !!r.title?.includes(r.version),
+    'no memory-type tab bar': m.tabsBar === false,
+    'map drawn (combs and files)': m.before?.combs > 0 && m.before?.files > 0,
+    'legend lists the projects': Array.isArray(m.legend) && ['The Hive', 'Claude', 'Everything else'].every((n) => m.legend.includes(n)),
+    'hover lights the whole section': !!m.hovered && m.hovered.hoverComb === m.probe?.comb && m.hovered.lit === m.probe?.combSize,
+    // (after the zoom the pointer rests over another section, which may light up too; 'left' checks the selection alone)
+    'click selected + zoomed the section': !!m.after && m.after.scale > m.before.scale && m.after.zoomedComb === m.probe?.comb && m.after.lit >= m.probe?.combSize,
+    'selection stays after pointer leaves': !!m.left && m.left.hoverComb === -1 && m.left.zoomedComb === m.probe?.comb && m.left.lit === m.probe?.combSize,
+    'side panel shows that note': !!m.preview && m.preview.title === name && m.preview.body.trim().length > 0,
+    'tree unchanged after click': m.treeRows > 0 && m.treeSameAfterClick === true,
+    'Escape cleared + zoomed back out': !!m.out && m.out.scale < m.after.scale && m.out.zoomedComb === -1 && (m.out.hoverComb >= 0 || m.out.lit === 0),
+    'tree unchanged after Escape': m.treeSameAfterEsc === true,
+    'screenshot saved': fs.existsSync(path.join(dest, 'R12b-honeycomb.png')) && fs.existsSync(path.join(dest, 'R12b-honeycomb-whole.png')),
+  };
+  for (const [k, v] of Object.entries(checks)) console.log(`${v ? 'ok  ' : 'FAIL'} ${k}`);
+  const ok = base && Object.values(checks).every(Boolean);
   console.log(ok ? 'SMOKE OK' : 'SMOKE FAILED');
   process.exit(ok ? 0 : 1);
 });

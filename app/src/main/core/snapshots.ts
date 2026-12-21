@@ -27,18 +27,37 @@ export class SnapshotStore {
     private readonly opts: { maxAgeMs?: number; maxBytes?: number } = {},
   ) {}
 
-  private async load(): Promise<Index> {
-    if (this.index) return this.index;
-    try {
-      this.index = JSON.parse((await this.data.readText('snapshots/index.json')) ?? '{}') as Index;
-    } catch {
-      this.index = {};
-    }
-    return this.index;
+  private loading: Promise<Index> | null = null;
+  // R4 fix: the index is read ONCE. With several put() calls running together (a burst), each used to read its own copy and the last one won, losing entries.
+  private load(): Promise<Index> {
+    if (this.index) return Promise.resolve(this.index);
+    this.loading ??= (async () => {
+      try {
+        this.index = JSON.parse((await this.data.readText('snapshots/index.json')) ?? '{}') as Index;
+      } catch {
+        this.index = {};
+      }
+      return this.index;
+    })();
+    return this.loading;
   }
 
   private async saveIndex(): Promise<void> {
     await this.data.writeAtomic('snapshots/index.json', JSON.stringify(this.index ?? {}));
+  }
+
+  // R4 fix: put() used to rewrite the whole index file after EVERY snapshot (500 files = 500 atomic index writes, each bigger than the last), so a 500-file burst took
+  // about 1.6 s to report. The index is now saved once per burst: put() marks it dirty and flush() (called by the watcher before it saves the baseline, and by prune)
+  // writes it. A crash in between leaves at most an unindexed snapshot file, which is harmless.
+  private dirty = false;
+  private flushing: Promise<void> | null = null;
+  /** Writes the index if a put() changed it. Safe to call often; concurrent calls share one write. */
+  async flush(): Promise<void> {
+    while (this.flushing) await this.flushing;
+    if (!this.dirty) return;
+    this.dirty = false;
+    this.flushing = this.saveIndex().finally(() => { this.flushing = null; });
+    await this.flushing;
   }
 
   /** Stores text under its content hash. Returns the hash. */
@@ -47,7 +66,7 @@ export class SnapshotStore {
     const hash = hashOf(text);
     if (!idx[hash]) await this.data.writeAtomic(`snapshots/${hash}.txt`, text);
     idx[hash] = { size: Buffer.byteLength(text), time: now };
-    await this.saveIndex();
+    this.dirty = true;
     return hash;
   }
 
@@ -82,7 +101,7 @@ export class SnapshotStore {
       evicted.push(h);
     }
     for (const h of evicted) await this.data.remove(`snapshots/${h}.txt`);
-    if (evicted.length) await this.saveIndex();
+    if (evicted.length) { this.dirty = false; await this.saveIndex(); } else await this.flush();
     return evicted;
   }
 }

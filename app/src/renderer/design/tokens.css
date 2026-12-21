@@ -1,13 +1,84 @@
-/* R1 placeholder tokens. The real design system (amber hero + neon spectrum, fonts, icons) is built in R5. */
+/* The Hive design tokens (R5). Amber hero + neon spectrum on near-black.
+   Contrast ratios are computed from this file by scripts/contrast.mjs on every build. */
 :root {
-  --bg: #0b0a10;
-  --bg-raised: #14121c;
-  --text: #f1ecdf;
-  --text-dim: #9c96a8;
+  /* Surfaces, darkest to lightest */
+  --bg: #08070c;
+  --bg-1: #0e0c14;
+  --bg-2: #15121d;
+  --bg-3: #1e1a29;
+  --bg-hover: #262033;
+  --line: #2b2539;
+  --line-strong: #3d3550;
+
+  /* Text */
+  --text: #f4efe3;
+  --text-2: #bdb5cc;
+  --text-3: #8f879f;
+
+  /* Hero */
   --amber: #ffb000;
-  --font-ui: 'Segoe UI', system-ui, sans-serif;
+  /* Honeycomb map (R12): file hexes go from shallow to deep (lighter per folder level); labels stay dark. */
+  --hex-shallow: #b07a10;
+  --hex-deep: #ffe6a8;
+  --hex-label: #160f03;
+  --amber-hot: #ff8a00;
+  --amber-glow: rgba(255, 176, 0, 0.35);
+  --amber-wash: rgba(255, 176, 0, 0.10);
+
+  /* Neon spectrum (data colours; DECISIONS "File colours") */
+  --cyan: #2de2e6;     /* settings, hooks, plugins */
+  --violet: #a984ff;   /* skills */
+  --magenta: #ff5cdb;  /* agents, roles */
+  --lime: #b8ff3c;     /* memory: project */
+  --sky: #5cb0ff;      /* memory: user */
+  --coral: #ff7a6b;    /* memory: feedback */
+  --mint: #3dffb0;     /* memory: reference */
+
+  /* Type */
+  --font-ui: 'Inter Hive', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'Cascadia Mono', 'Cascadia Code', Consolas, ui-monospace, monospace;
+  --fs-xs: calc(11px * var(--font-scale));
+  --fs-sm: calc(12.5px * var(--font-scale));
+  --fs-md: calc(14px * var(--font-scale));
+  --fs-lg: calc(17px * var(--font-scale));
+  --fs-xl: calc(22px * var(--font-scale));
+  --font-scale: 1;
+
+  /* Space, radius, depth, motion */
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px;
+  --r-sm: 6px; --r-md: 10px; --r-lg: 14px;
+  --shadow-1: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 8px 24px rgba(0, 0, 0, 0.45);
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur: 180ms;
+  --row-h: 26px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur: 0ms; }
+}
+
+@font-face {
+  font-family: 'Inter Hive';
+  src: url('./fonts/inter-latin-wght-normal.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: block;
 }
 
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
-body { background: var(--bg); color: var(--text); font-family: var(--font-ui); }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--fs-md);
+  font-feature-settings: 'cv11', 'ss01', 'tnum';
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  user-select: none;
+}
+:focus-visible { outline: 2px solid var(--amber); outline-offset: -2px; }
+::selection { background: var(--amber-glow); }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: var(--line); border-radius: 10px; border: 3px solid transparent; background-clip: content-box; }
+::-webkit-scrollbar-thumb:hover { background-color: var(--line-strong); }

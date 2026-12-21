@@ -1,0 +1,23 @@
+---
+title: Report Digest
+tags: [history]
+updated: 2026-12-21
+---
+
+# Report Digest
+
+Part of [[The Hive]] and [[History Index]]
+
+One line per archived Round Report (newest first): time, result, rounds, estimated cost, file name. Originals are in `notes/Reports/Archive` (hidden from the graph on purpose; file names are plain text, not links).
+
+- 2026-12-20 22:45 | OK | no round | $0.98 | `Round Report 2026-12-20 2245`
+- 2026-12-20 22:41 | OK | no round | $0.56 | `Round Report 2026-12-20 2241`
+- 2026-12-20 21:56 | NEEDS | no round | $1.13 | `Round Report 2026-12-20 2156`
+- 2026-12-20 21:55 | OK | no round | $0.34 | `Round Report 2026-12-20 2155`
+- 2026-12-20 21:44 | NEEDS | no round | $1.69 | `Round Report 2026-12-20 2144`
+- 2026-12-20 21:40 | NEEDS | no round | $1.01 | `Round Report 2026-12-20 2140`
+- 2026-12-20 21:28 | OK | no round | $0.47 | `Round Report 2026-12-20 2128`
+- 2026-12-20 21:18 | OK | no round | $0.00 | `Round Report 2026-12-20 2118`
+- 2026-12-20 21:06 | OK | no round | $3.70 | `Round Report 2026-12-20 2106`
+- 2026-12-20 20:24 | OK | no round | $0.00 | `Round Report 2026-12-20 2024`
+- 2026-12-20 14:40 | STOPPED | no round | $0.33 | `Round Report 2026-12-20 1440`

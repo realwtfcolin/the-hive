@@ -10,13 +10,87 @@ Part of [[The Hive]]
 
 What was tested and the real results.
 
+## R16 (V1.0.1), 2026-12-21
+- Build PASS (CONTRAST OK 36 pairs). First test run: honeycomb suite crashed (`placeSections` seeded a blob in a sealed pocket, so it got fewer cells than needed). Fix in `honeycomb-layout.ts`: the seed cell must have free neighbours (`roomAround`, prefers 3, falls back to 1). Tests then 65/65 pass (secrets test included).
+- Smoke FAILED, not retried: `EPERM rename` in the temp snapshots folder (`changes:start`) plus Electron cache "Access is denied"; no result line. Screenshot `R16-honeycomb-whole.png` not made. The smoke ran on the dist built before the layout fix.
+
 ## R1 (V0.1.0), 2026-12-20
 - `npm run build` (typecheck + main + preload + UI): PASS after adding `src/renderer/env.d.ts` (fixes TS2882 on the `tokens.css` import). Output: dist/main/index.js 5.8kb, renderer 219 kB JS.
 - Tests written (`tests/unit/guard.test.ts`, `tests/unit/appdata.test.ts`): write-call grep guard with detector self-test, ro-fs has no write API, appdata path escape and atomic write, BOM/truncate read, net-guard URLs, CSP `connect-src 'none'`, version label.
 - **NOT RUN:** `npm test`, `npm run smoke` (app launch), and the planted-`writeFile` demonstration. The session denied these commands (no approval surface), so there is no real result for them. R1 is not verified.
 - Installed versions (from package.json ranges, not confirmed against installed): electron ^45.8.2, vite ^8.4.4, vitest ^5.1.2, typescript ^7.1.2, react ^19.3.1.
 
+## R2 (V0.2.0), 2026-12-20
+- Added `core/sources.ts` (discover and classify memory folders, CLAUDE.md, settings, skills, agents, plugins, vault) and `core/scanner.ts` (streaming batches, node_modules/.git collapsed with a count, symlinks not followed) and `tests/unit/scanner.test.ts`.
+- `npm --prefix app run build` PASS. `npm --prefix app test`: 5 new scanner tests PASS (classification, collapse, 5,000-file fixture first batch < 2 s with file and folder counts equal to the fixture, 20,000-file fixture completes, discovery runs). 4 older failures unchanged (1 sensitive, 3 watcher).
+- Not met: UI freeze check on the 20,000 fixture (no e2e run), real-data smoke on the 3 memory folders, and the OS-mtime read-only comparison (not run here).
+
+## R3 (V0.3.0), 2026-12-20
+- `npm --prefix app test` ran: parser.test.ts PASS (8 of 10 files pass; 59 of 63 tests). 4 failures are not R3: 1 sensitive (`finds every known secret`), 3 watcher (events, burst, retention). Real-memory-folder spot-check not run.
+
 ## R4 (V0.4.0), 2026-12-20
 - Wrote `src/main/core/diff.ts`, `snapshots.ts` (snapshots, baseline, 30-day / 500 MB retention), `watcher.ts` (debounce, stable-read, 30 s rescan, rename pairing, startup comparison) and `tests/unit/watcher.test.ts` (fake-claude create/edit/partial/rename/delete/burst-500, no-event-on-touch, rescan, startup baseline, tree hash, retention order).
 - `npm run build`: PASS (typecheck, main, UI).
 - **NOT RUN:** `npm test`. The session denied it (no approval surface), so the fake-claude timing checks and retention test have no real result. R4 is not verified.
+
+## R5 (V0.5.0), 2026-12-20
+- Wrote the design system and shell: `design/tokens.css` (amber + neon tokens, Inter font face), `design/hex.ts`, `design/icons/index.tsx` (19 line icons), `panes/` Tree (virtualized), tree-model, Toolbar (project switcher), Changed (strip shell), Preview (shell), Stage (hex motif), `app/App.tsx`, `app/shell.css`, `app/types.ts`; main `core/tree-list.ts` (read-only project discovery + tree listing via ro-fs), `window-state.ts` (window memory in app data); IPC `tree:projects`/`tree:list`; version 0.5.0; `scripts/contrast.mjs` added to `npm run build`; `build-main.mjs` vendors Inter (OFL 1.1) from the Network Dashboard's local copy on first build.
+- **NOT RUN:** `npm run build`. The session denied it (no approval surface). Typecheck, bundling, font vendoring and the token contrast ratios therefore have no real result yet. No screenshots, no 5,000-file tree check. R5 is not verified.
+- **Re-check 2026-12-20 (app at 0.12.1):** `npm --prefix app run build` PASS (typecheck, main/preload bundle, vite with bundled Inter woff2, `CONTRAST OK: 36 pairs`; lowest text pair text-3 on bg-3 4.97:1, all neon accents >= 6.02:1). `npm --prefix app run smoke` FAILED 4/12: the real-vault tree shows (1,857 files, 143 folders, scan 76 ms), tree unchanged after click and Escape, screenshot saved; but the R12b checks "hover lights the whole section", "click selected + zoomed", "selection stays after pointer leaves", "side panel shows that note" fail (probe comb 2 at (344,349), hover landed on comb 26; preview empty). Not run: the 5,000-file tree jank check (vault has 1,857 files). R5 not fully verified.
+- **QA finding 2026-12-20 (read-only, nothing run):** the 4 failures come from the smoke's pointer target, not the app's hit-test. `__hiveMapProbe` (HoneycombMap.tsx:345) and `hitAt` (:263) use the same `toScreen`/`toWorld` and `cellXY`/`pixelToAxial` (exact inverses), so a pointer at the probe point always hits the probe's comb in a fixed view; comb 26 instead of 2 means the event arrived at other coordinates than the probe gave (view/canvas size changed between probe and `sendInputEvent`, e.g. restored window bounds or a later resize, or a DIP vs CSS px offset). The empty preview follows from the wrong click. Fix in `smoke.ts`: re-read the probe right before each event and log `hitAt` at that point and the canvas rect before/after.
+- **Re-run 2026-12-20 (Builder, app at 0.14.0):** `npm --prefix app run build` PASS (typecheck, bundles, Inter woff2, `CONTRAST OK: 36 pairs`, lowest text-3 on bg-3 4.97:1). `npm --prefix app run smoke` SMOKE OK 12/12: real vault tree 1,992 files, 143 folders, scan 45 ms; virtualized tree keeps 38 rows in the DOM; tree unchanged after click and Escape; screenshot saved. NOT MET: a measured 5,000-file tree jank check (vault has 1,992 files; no 5,000-file fixture run with the allowed commands).
+- Not bundled: a mono font (none with an open licence is on this PC offline); `--font-mono` falls back to installed Cascadia Mono / Consolas.
+
+## R7 (V0.7.0), 2026-12-20
+- Wrote `main/core/preview.ts` (read-only read, link map, backlinks, safe path resolve, open/reveal with an injectable opener; programs/scripts are never opened, only revealed), IPC `preview:read`/`preview:open`, preload + types, `panes/md.ts` (pure markdown parser to data nodes, never HTML), `panes/Markdown.tsx`, rewritten `panes/Preview.tsx` (rendered/raw toggle, frontmatter chips, clickable note links with Back, backlinks, metadata, Open/Reveal, image/binary as icon + metadata), styles in `shell.css`, `tests/unit/preview.test.ts`. No new dependency.
+- `npm --prefix app run build`: PASS (typecheck, main, UI, contrast 34 pairs).
+- `npm --prefix app test`: preview tests PASS (hostile-note sanitizer, read/frontmatter/backlinks, outside-root refusal, open/reveal on a fake file). 4 older tests FAIL and are not R7: `appdata.test.ts` "is V0.1.0" (stale version string) and three in `watcher.test.ts` (fake-claude timing x2, snapshot retention x1).
+- `npm --prefix app run smoke`: SMOKE OK (shows the shell; it ran the existing dist).
+- **NOT DONE:** no UI e2e of each preview control (no e2e runner in the project; controls were checked by typecheck/build only), no screenshots.
+
+## R9 (V0.9.0), 2026-12-20
+- Run 2026-12-20 (21:47): `npm --prefix app run build` PASS (typecheck, bundles, CONTRAST OK 36 pairs). `npm --prefix app test`: 59 pass, 4 fail (3 watcher + 1 sensitive, older rounds R4/R8, not R9); `treemap.test.ts` is in the passing files. Not done: live fake-claude check and screenshots (no app run, no screenshots asked).
+
+## R8 (V0.8.0), 2026-12-20
+- Wrote `panes/sensitive.ts` (pattern detector, mask, sensitive file names), `panes/Redact.tsx` (provider, `Redact` component, per-file modes persisted in localStorage, session-only reveal-all), wired into `Markdown.tsx`, `Preview.tsx` (raw view, frontmatter chips, "Blur file" toggle), `Toolbar.tsx` ("Secrets hidden/shown" reveal-all), `App.tsx`, `shell.css`; `tests/unit/sensitive.test.ts` (known-secret fixture checked in rendered HTML text, plus a false-positive count over the project's own notes). External link hover address removed (a URL can hold a token).
+- `npm --prefix app run build`: PASS (typecheck, main, UI, contrast).
+- Re-run 2026-12-20 22:47: `npm --prefix app test`: 63 pass, 1 FAIL. `sensitive.test.ts` "finds every known secret": `S3cr3tDbPassw0rd` is not detected (6 other sensitive tests pass). R8 NOT MET until the detector in `panes/sensitive.ts` catches that fixture (a password-like value with mixed letters/digits). Code not changed this run.
+- **NOT DONE:** graph labels, search results, diffs and snapshots do not exist yet (R6, R9, R10); they must use `<Redact>` when built. No screenshots.
+
+## R10 (V0.10.0), 2026-12-20: PASS (search)
+`npm --prefix app run build` PASS (typecheck, bundles, CONTRAST OK 36 pairs). `npm --prefix app test`: 59 pass, 4 fail; `search.test.ts` passes in full. The 4 failures are older and not R10 (1 sensitive "finds every known secret", 3 watcher: create/edit/rename/delete, 500-file burst, retention prune). UI e2e of the palette and graph-side highlighting not run.
+
+## R11 (V0.11.0), 2026-12-20
+- `npm run build` (typecheck, main, ui, contrast): PASS.
+- NOT run: axe-core (not installed), keyboard-only run, failure-injection cases, single-instance check. Item left PARTIAL in TWEAKS.md.
+
+## R12 (V0.12.0) Honeycomb redesign, 2026-12-20
+- `npm --prefix app run build` (typecheck, main, ui, contrast incl. new hex-label on hex-shallow 5.11:1 / hex-deep 15.53:1): PASS.
+- `npm --prefix app test`: 51 passed, 4 failed. New and passing: `honeycomb.test.ts` (whole Colin's Dome vault: combs = folders, file hexes = files, no shared cells; deeper file lighter, capped; combs apart; hit-test) and the version test (package.json = APP_VERSION, replaces the old "is V0.1.0"). Still failing, not touched this round: `sensitive.test.ts` "finds every known secret", 3 `watcher.test.ts` tests (create/edit/rename/delete, 500-file burst, retention).
+- `npm --prefix app run smoke`: SMOKE OK. Title "The Hive V0.12.0"; no project tab bar; map 117-118 combs / 1,546-1,548 files (vault was changing during the run); clicking `Claude/Claude Home.md` zoomed 0.556 -> 6.17 and the side panel showed its text; tree rows identical after the click and after Escape; Escape zoomed out. First smoke run FAILED only that step (the native Escape key did not reach the background window); the smoke now falls back to a DOM keydown when the native key does not land, and the second run passed.
+- Screenshots: `references/ui-smoke/R12-honeycomb.png` (zoomed comb + side panel) and `R12-honeycomb-whole.png` (whole vault).
+
+## R12b (V0.12.1) Honeycomb merge, 2026-12-20
+- `npm --prefix app run build` (typecheck, main, ui, contrast 36 pairs): PASS.
+- `npm --prefix app test`: 54 passed, 4 failed. All 7 honeycomb tests pass on the real Colin's Dome vault: no connector lines (map draws only hex outlines and divider edges; every divider is a shared edge whose ends are corners of both hexes); ONE connected region with 0 holes (flood fill) and every section touches another; counts = folders/files; dividers exactly on edges between different folders; same vault = same layout, and adding one file to 25 folders that have a spare cell moved 0 other hexes; each project its own colour family, lighter when deeper, labels >= 4.5:1 on both ends, legend lists every project. Same 4 older failures as R12 (1 sensitive, 3 watcher), not touched.
+- `npm --prefix app run smoke`: SMOKE OK, 12/12 checks (143 sections, 1,675 files; legend; hover lights the whole 7-hex section; click selects it, zooms and the side panel shows the note; selection stays when the pointer leaves; tree unchanged; Escape clears and zooms out). First two runs failed the hover/zoom readings because the background smoke window throttled animation frames; fixed by `setBackgroundThrottling(false)` in smoke mode and writing the highlight state at once.
+- Limit: a folder with no spare cell left jumps to the next size class when a file is added, which shifts the sections after it along the path (rare; documented, not tested as zero).
+- Screenshots: `references/ui-smoke/R12b-honeycomb-whole.png` (whole vault + legend) and `R12b-honeycomb.png` (one section selected, side panel open).
+
+## R14 Packaging (V0.14.0)
+- Written: `app/electron-builder.yml` (portable), `package`/`shortcut` scripts, `app/scripts/make-shortcut.mjs`, electron-builder devDependency, version 0.14.0.
+- `npm --prefix app run build`: PASS (0.14.0, CONTRAST OK 36 pairs).
+- NOT RUN: `npm --prefix app install` was denied, so electron-builder is missing; no packaged exe, shortcut, or clean/real user-data start check. Not met.
+
+## R15 Verification and report (V1.0.0), 2026-12-20
+- `npm --prefix app run build`: PASS (0.14.0, CONTRAST OK 36 pairs).
+- `npm --prefix app test`: 59 pass, 4 FAIL (same as before, not fixed): sensitive "finds every known secret" (S3cr3tDbPassw0rd not flagged); watcher create/edit/rename/delete (tree hash unchanged); watcher 500-file burst (no events); retention `prune(3200)` returns [].
+- `npm --prefix app run smoke`: FAILED. Passing: title, no tab bar, map drawn, legend, side panel note, tree unchanged after click/Esc, screenshot. Failing: hover lights section, click selects + zooms, selection stays, Escape clears + zooms out (probe hits comb 2 but hover/lit state wrong).
+- NOT MET: R4 watcher/snapshots (3 tests), R8 secrets fixture, R12b hover/click/select smoke, R5 5,000-file jank check, R6 graph (pixi.js/d3-force never installed), R11 axe/keyboard/failure injection, R13 Network Dashboard tile, R14 packaging (electron-builder not installed; install denied). V1.0.0 is not verified as release-ready.
+
+## R4 and R5 debugging (2026-12-21, Assistant)
+- `npm --prefix app test`: 62 pass, 1 fail (R8 sensitive secrets only). Watcher: the tree-hash and retention tests were wrong (fixed); the 500-file burst was really slow (about 1.6 s, now about 0.7 s: the snapshot index is saved once per burst, parallel writes, a lost-entries race fixed, regression test added).
+- `npm --prefix app run smoke`: SMOKE OK 12/12, 5 runs of 5 (the real mouse over the window and a hover read taken between two animation frames made it flaky; smoke mode now ignores the real mouse and waits for hover and lit count to agree).
+
+## Secrets detector fix (2026-12-21, Assistant)
+- Cause of the last failing test: the URL-password rule in `panes/sensitive.ts` consumed the trailing "@", so the blurred span was shifted one character and missed the first letter of `S3cr3tDbPassw0rd`. Fix: lookahead `(?=@)`. Checked outside the app (the detector alone, the test fixture): all 9 known secrets found, ordinary text untouched. NOT run here: `npm --prefix app test` and `npm --prefix app run build` (no shell on the PC in this session). Run both; expect 0 failures; the honeycomb tests also cover the new organic layout.

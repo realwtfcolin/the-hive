@@ -17,3 +17,4 @@ This folder stores history that Claude can look back at. Nothing here is a to-do
 - When a tweak list is finished and reset, copy its Done section into a new note named `Tweaks History vN to vN+1` in this folder, then add a line to [[Project Timeline]].
 - When a version is tagged or a big decision is made, add a dated entry to [[Project Timeline]].
 - Do not edit old history notes except to fix mistakes; add new notes instead.
+- [[Tweaks Rounds Archive 2026-12-21]]: finished rounds moved out of TWEAKS.md by queue-archive.mjs.

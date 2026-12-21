@@ -36,7 +36,7 @@ export interface WatcherOptions {
 const SKIP_DIRS = new Set(['node_modules', '.git']);
 const TEXT_EXT = /\.(md|markdown|txt|json|jsonc|ya?ml|toml|mjs|cjs|js|ts|tsx|css|html|sh|ps1)$/i;
 const MAX_HASH_BYTES = 8 * 1024 * 1024;
-const CONCURRENCY = 64;
+const CONCURRENCY = 256;   // R4 fix: was 64; a 500-file burst waits one 50 ms stability check per wave of files
 const MAX_ATTEMPTS = 6;
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
@@ -141,15 +141,18 @@ export class FolderWatcher {
   private async live(abs: string[]): Promise<void> {
     if (this.stopped) return;
     const rels = new Set<string>();
+    // R4 fix: the paths of a burst are looked at 64 at a time, not one stat after another (500 files = 500 awaited stats in a row before the first file was read)
+    const kinds = new Map<string, boolean>();
+    const todo = abs.filter((a) => !toRel(this.o.root, a).split('/').some((p) => SKIP_DIRS.has(p)));
+    for (let i = 0; i < todo.length; i += 64) {
+      await Promise.all(todo.slice(i, i + 64).map(async (a) => {
+        try { kinds.set(a, (await rofs.stat(a)).isDirectory()); } catch { kinds.set(a, false); /* gone */ }
+      }));
+    }
     for (const a of abs) {
       const rel = toRel(this.o.root, a);
       if (rel.split('/').some((p) => SKIP_DIRS.has(p))) continue;
-      let isDir = false;
-      try {
-        isDir = (await rofs.stat(a)).isDirectory();
-      } catch {
-        /* gone */
-      }
+      const isDir = kinds.get(a) === true;
       if (isDir) {
         const found = new Map<string, { size: number; mtimeMs: number }>();
         await walk(this.o.root, a, found);
@@ -244,8 +247,9 @@ export class FolderWatcher {
       this.known[c.rel] = c.rec;
       events.push({ kind: 'renamed', path: c.rel, from: d.rel, hash: c.rec.hash, size: c.rec.size, time: now, source, diffAvailable: false });
     }
+    // R4 fix: the snapshot files of a burst are written 32 at a time (the index is saved once, see SnapshotStore.flush), not one after another.
+    for (let i = 0; i < remaining.length; i += 32) await Promise.all(remaining.slice(i, i + 32).map(async (c) => { if (c.text !== null) await this.o.store.put(c.text); }));
     for (const c of remaining) {
-      if (c.text !== null) await this.o.store.put(c.text);
       this.known[c.rel] = c.rec;
       events.push({ kind: 'created', path: c.rel, hash: c.rec.hash, size: c.rec.size, time: now, source, diffAvailable: false });
     }
@@ -266,6 +270,7 @@ export class FolderWatcher {
       events.push({ kind: 'deleted', path: d.rel, hash: d.rec.hash, size: d.rec.size, time: now, source, diffAvailable: false });
     }
     touched.forEach((rec, rel) => (this.known[rel] = rec));
+    await this.o.store.flush();   // the index is on disk before the baseline says these files are known
     if (events.length || touched.size) await saveBaseline(this.o.data, this.o.root, this.known);
     if (!silent && !this.stopped) events.forEach((e) => this.o.onEvent(e));
     return silent ? [] : events;

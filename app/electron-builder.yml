@@ -1,0 +1,10 @@
+appId: local.colin.thehive
+productName: The Hive
+directories:
+  output: release
+files:
+  - dist/**
+  - package.json
+win:
+  target: portable
+  artifactName: The-Hive-${version}-portable.exe

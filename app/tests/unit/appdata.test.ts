@@ -5,7 +5,8 @@ import * as path from 'node:path';
 import { AppData, insideDataDir, resolveDataDir } from '../../src/main/core/appdata';
 import { readText } from '../../src/main/core/ro-fs';
 import { isAllowedUrl } from '../../src/main/core/net-guard';
-import { VERSION_LABEL } from '../../src/main/core/versions';
+import { APP_VERSION, VERSION_LABEL } from '../../src/main/core/versions';
+import pkg from '../../package.json';
 
 describe('appdata', () => {
   it('honours THE_HIVE_DATA_DIR', () => {
@@ -56,5 +57,8 @@ describe('no network', () => {
 });
 
 describe('version', () => {
-  it('is V0.1.0', () => expect(VERSION_LABEL).toBe('V0.1.0'));
+  it('has one version: package.json equals APP_VERSION', () => {
+    expect(APP_VERSION).toBe(pkg.version);
+    expect(VERSION_LABEL).toBe(`V${pkg.version}`);
+  });
 });
