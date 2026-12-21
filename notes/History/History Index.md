@@ -1,0 +1,19 @@
+---
+title: History Index
+tags: [file-and-folder-visualizer, history]
+updated: 2026-12-20
+---
+
+Part of [[File and Folder Visualizer]]
+
+# History Index (File and Folder Visualizer)
+
+This folder stores history that Claude can look back at. Nothing here is a to-do list; the live files are in the project root.
+
+## What lives here
+- [[Project Timeline]]: dated record of decisions, builds, releases and lessons.
+
+## How to add to it
+- When a tweak list is finished and reset, copy its Done section into a new note named `Tweaks History vN to vN+1` in this folder, then add a line to [[Project Timeline]].
+- When a version is tagged or a big decision is made, add a dated entry to [[Project Timeline]].
+- Do not edit old history notes except to fix mistakes; add new notes instead.

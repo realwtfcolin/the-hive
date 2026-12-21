@@ -1,0 +1,13 @@
+/* R1 placeholder tokens. The real design system (amber hero + neon spectrum, fonts, icons) is built in R5. */
+:root {
+  --bg: #0b0a10;
+  --bg-raised: #14121c;
+  --text: #f1ecdf;
+  --text-dim: #9c96a8;
+  --amber: #ffb000;
+  --font-ui: 'Segoe UI', system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--text); font-family: var(--font-ui); }

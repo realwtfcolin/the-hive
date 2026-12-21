@@ -1,0 +1,63 @@
+---
+title: File and Folder Visualizer - Decisions
+tags: [file-and-folder-visualizer, decisions]
+updated: 2026-12-20
+---
+
+Part of [[File and Folder Visualizer]]
+
+# DECISIONS
+
+Interview summary, written after rounds 1-4 (Q1-40, R3-1 to R3-10, R4-1 to R4-8). **Status: CONFIRMED. Colin said "interview complete" on 2026-12-20.** Sources are in INTERVIEW.md.
+
+## Fixed by the original brief
+- **Read-only on the visualized folder**, unless Colin says otherwise. Reason: must never alter Claude's memory. App data (cache, change history, snapshots) lives outside watched folders.
+- **Purpose:** see what Claude remembers and how memory is organised; a viewer/visualizer, not note-taking.
+- **First full test of the Network Dashboard;** problems with it are reported honestly.
+
+## Product
+- **Name: The Hive.** Visual identity: honeycomb hexagons (projects as hex-cell clusters, notes as glowing cells). Reason: Colin's name choice and R3-1.
+- **User and platform:** Colin only, Windows 11, one desktop window, started from a desktop shortcut; remembers window size and last view. Reason: Q10, Q11, Q35.
+- **Usage:** always open on a second monitor, so live updating matters. Reason: Q2.
+- **Primary questions answered:** what does Claude remember; how is memory organised. At a glance: what changed in the last 24 hours and an overall map. Reason: Q1, Q3, R3-4.
+- **Sources (v1):** all `~/.claude/projects/*/memory` folders (auto-discover new ones, project switcher), `~/.claude/CLAUDE.md` and project CLAUDE.md files, settings.json files, `~/.claude/skills`, vault `Claude/Skills`, plugins/hooks config, vault `Claude/Agents`, and the whole vault as a watchable folder. Not session transcripts. Local files only, with a visible "local files only, server memory not shown" note. Reason: Q4-Q7, Q29, Q38.
+- **Show everything**, except `node_modules` and `.git`, which appear as one collapsed cell with a file count. Reason: Colin wants nothing hidden (R3-5); those two folders can hold 100,000+ files (R3-9).
+
+## Look and feel
+- **Dark theme**, modern, slick, professional, scalable; **bold Spotify-like colour and visuals**; **amber hero colour plus a neon spectrum** for data (type/project colours, glowing changes). Custom crisp line icons. Rich animation (floating graph, pulsing changed nodes, transitions) with a reduce-motion switch. Reason: Q13, Q14, Q22, Q23, R3-2, R3-3.
+- **Failure test:** it is a failure if it does not look and feel better than Obsidian, MindCorpus, AstraMind and Notion. Checked by traits (graph beauty, typography and spacing, motion and polish, colour and depth), with screenshots. Reason: Q19, Q21, Q21b.
+- **Look review:** the build runs automatically but pauses once, after the first visual round, for Colin's OK on the look. Reason: R3-8, R3-10.
+
+## Views and behaviour
+- **Default screen:** map (graph) centre, file tree left, Changed-today strip on one side, preview panel right. Alternate view: treemap. No change-timeline view. Reason: Q12, Q24, Q24b.
+- **Graph at scale:** cluster by folder/project, expand on click, selected note shows neighbours, fast WebGL engine. Reason: Q25.
+- **Connections:** `[[wikilinks]]` (resolved by the note's `name:` as well as file name), same folder, same type, and listed together in an index file such as MEMORY.md. Not markdown links or name mentions. Per-kind colours and on/off filters. Reason: Q26.
+- **Contradictions and wrong facts:** heuristics (possible-duplicate flags by similarity) plus a side-by-side compare view. No AI judge in v1. The app cannot know what is true and says so. Reason: Q8, Q27.
+- **Sensitive content:** blurred by default everywhere (preview, graph labels, search results) using pattern detection (emails, phones, keys/tokens, long random strings) plus a manual per-file sensitive toggle; one global reveal-all switch. Reason: Q16, Q28, Q28b.
+- **Live changes:** changed items glow then fade; Changed-last-24h list; diff view for edits seen while the app is open (snapshots stored by the app); no deleted-note ghosts. History starts when the app begins watching. Reason: Q3, Q17, Q30, Q30b.
+- **Preview:** rendered markdown, frontmatter as chips, raw-text toggle, clickable links, backlinks list, file metadata. Never editable. Open-in-default-app and reveal-in-Explorer buttons allowed (the app itself never edits). Reason: Q9, Q31, R3-6.
+- **Search and filters:** instant full-text search; filters by project, type, changed recently, orphans, sensitive; sort by name, modified, size, links; Ctrl+K jump to any file. Reason: Q32.
+- **Errors:** missing folder = clear message; bad frontmatter = note shown with warning badge; huge files = first part only; binary = icon only; locked files = quiet retry. Reason: Q36.
+- **Accessibility and settings:** keyboard navigation, adjustable font size, reduce-motion, good contrast, colour never the only signal, settings screen (folders, blur rules, motion). Reason: Q37.
+
+## Tech, performance, integration
+- **Electron** (HTML/CSS/JS desktop app). Reason: proven, matches the Network Dashboard's style, Q33.
+- **Performance targets:** first screen under 2 s for 5,000 files; graph 30+ fps at 5,000 nodes; a changed file appears within 1 s; near-zero idle CPU. Reason: Q15 (thousands of files), Q34.
+- **Network Dashboard:** the app gets a status tile in the dashboard. Colin allows reading and editing the dashboard code if needed; large architecture changes are still asked first. Reason: Q35, Q35b.
+- **Testing:** real memory folders may be read (read-only); live-update write tests use a fake folder I create, never real memory. Reason: R3-7.
+- **Dashboard honesty:** a running "Dashboard problems" list in PROJECT_STATE.md and the final report. Reason: Q18.
+
+## Round 4 additions
+- **Snapshots:** kept 30 days, capped at 500 MB, oldest removed first; blurred with the same rules; stored in the app's own data folder, never in a watched folder. Reason: R4-1, R4-2.
+- **Dashboard tile:** running status plus last change time, a launch button, and memory health (orphans, possible duplicates, warnings). Reason: R4-3.
+- **Duplicate flags:** balanced sensitivity (more flags, some noise; Colin overrode my Strict recommendation). Reason: R4-4.
+- **File colours:** memory notes by type; CLAUDE.md amber; settings/hooks/plugins cyan; skills violet; agents/roles magenta; other vault notes by project. Reason: R4-5.
+- **Versions:** V1.x.x labels per build round, shown in the window and logged in [[Project Timeline]]. Reason: R4-6.
+- **Look references:** Colin adds screenshots to `references/` before the design round. Reason: R4-7.
+- **Home screen:** Claude memory folders first; the vault is a switchable source. Reason: R4-8.
+
+## Known tensions to watch
+- "More beautiful than Obsidian/Notion" is subjective: handled by the traits list and one early look review.
+- Rich animation plus a 5,000-node graph: needs WebGL and a performance budget.
+- Pattern-based blur will miss some sensitive text and over-blur harmless text.
+- Claude memory partly lives on a server; the app only shows local files and says so.
