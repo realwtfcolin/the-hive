@@ -8,7 +8,7 @@ Part of [[File and Folder Visualizer]]
 
 # TWEAKS: File and Folder Visualizer
 
-**CURRENT ROUND: V0.4.0**
+**CURRENT ROUND: V0.5.0**
 
 Rules: follow [[Token Efficiency Rules]]. Round contents, files and done-criteria live in `PLAN.md` section 10 (single source; do not copy them here). All items: role: Builder. Plan approved by Colin 2026-12-20 (A1-A5 and the idle-CPU split accepted).
 
@@ -61,7 +61,8 @@ Rules: follow [[Token Efficiency Rules]]. Round contents, files and done-criteri
 
 **Recommended priority: Medium**
 
-- **V0.4.0-1** (role: Builder). Do round R4 (Watcher, changes, snapshots) exactly as written in `PLAN.md` section 10; run the build and the round's real check, record real results in `TEST_LOG.md`, and do not start the next round.
+- **V0.4.0-1** (role: Builder). Do round R4 (Watcher, changes, snapshots) exactly as written in `PLAN.md` section 10; run the build and the round's real check, record real results in `TEST_LOG.md`, and do not start the next round. **needs Colin (parked 2026-12-20):** The Builder is blocked: Skill: none fit (blocked at the test step)
+  - 2026-12-20 status: PARTIAL. Wrote `diff.ts`, `snapshots.ts`, `watcher.ts` and `tests/unit/watcher.test.ts` in `app/src/main/core` and `app/tests/unit`; `npm run build` passes. `npm test` was denied (no approval surface), so the fake-claude scenarios and retention test were never run. Run `npm test` from `app/`, then move this item to Done.
 
 ## V0.5.0: Design system and shell (R5)
 
