@@ -24,7 +24,7 @@ A dark, modern, always-open Windows desktop app that shows Claude's memory (and 
 - Phase 3: build one round at a time from `TWEAKS.md` (phases 1 interview and 2 plan are done).
 
 ## Status
-- V1.0.5 (2026-12-22): memory health on the tile. V1.0.4: tree reloads on folder changes; tile on the Network Dashboard. Before that V1.0.3: settings, accessibility and errors (review PASS). No round queued (CURRENT ROUND none). See `TEST_LOG.md`.
+- V1.2.0 R1 (2026-12-22): honey drips, activity glow, live map, no spare hexes. V1.1.0: Honey cells look (see `notes/Art Brief.md`). V1.0.5: memory health on the tile. V1.0.4: tree reloads on folder changes; tile on the Network Dashboard. Before that V1.0.3: settings, accessibility and errors (review PASS). No round queued (CURRENT ROUND none). See `TEST_LOG.md`.
 
 ## Key decisions
 - Read-only on the watched folder, always. See `DECISIONS.md`.

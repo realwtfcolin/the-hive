@@ -119,3 +119,14 @@ What was tested and the real results.
 ## V1.0.5 memory health, 2026-12-22
 - `status.json` now carries health: notes only, `_to_delete` and sensitive files left out; 3 s after start, then after changes at most once a minute, in a worker thread. Real vault: 4 orphans, 0 duplicate pairs, 15 warnings, about 1.2 s.
 - `npm --prefix app test` 76/76 (3 runs), build PASS, smoke OK. The 500-file burst test failed in 4 earlier runs (1.7-1.8 s against a 1 s limit) while the PC was busy, then passed.
+
+## V1.1.0 R1 Honey cells, 2026-12-22
+- `npm --prefix app test` 77/77, build PASS (contrast 39 pairs), smoke OK 16/16. Screenshots `references/ui-smoke/V1.1.0-honeycomb-whole.png` and `-zoomed.png`.
+- Changed on purpose: hover outlines a section instead of dimming others; a legend click zooms; the legend sits under the tree.
+- Not checked: the OS reduce-motion setting; the portable exe was not rebuilt. `panes/Changed.tsx` and `DiffView.tsx` are unused but kept.
+
+## V1.2.0 R1 look feedback, 2026-12-22
+- `npm --prefix app test` 79/79, build PASS, smoke OK. Live add, delete, rename, new and removed project checked in a temporary vault. Screenshots `references/ui-smoke/V1.2.0-*.png`.
+- Glow shows writes only (reads cannot be seen), fades over 5 minutes; a delete lights its folder for 15 s.
+- Fixed `snapshots.ts`: several new files with identical text could stop live updates.
+- Open: a few one-hex gaps between folders; pause while hidden not tested; idle load 0.5-3.3%; portable exe not rebuilt.

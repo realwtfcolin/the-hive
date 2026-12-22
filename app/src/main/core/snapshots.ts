@@ -60,11 +60,18 @@ export class SnapshotStore {
     await this.flushing;
   }
 
+  // V1.2.0 fix: two new files with the same text in one burst wrote the same snapshot file at the same moment, which failed and stopped the watcher. They share one write.
+  private writing = new Map<string, Promise<void>>();
+
   /** Stores text under its content hash. Returns the hash. */
   async put(text: string, now: number = Date.now()): Promise<string> {
     const idx = await this.load();
     const hash = hashOf(text);
-    if (!idx[hash]) await this.data.writeAtomic(`snapshots/${hash}.txt`, text);
+    if (!idx[hash]) {
+      let write = this.writing.get(hash);
+      if (!write) this.writing.set(hash, (write = this.data.writeAtomic(`snapshots/${hash}.txt`, text).finally(() => this.writing.delete(hash))));
+      await write;
+    }
     idx[hash] = { size: Buffer.byteLength(text), time: now };
     this.dirty = true;
     return hash;

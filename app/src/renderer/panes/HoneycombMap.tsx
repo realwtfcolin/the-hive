@@ -1,13 +1,18 @@
-// Honeycomb map (R12b): canvas view of the whole vault as ONE merged honeycomb. No connector lines: each folder is a
-// section, with a thick divider on the hex edges where two folders meet. Colour = project, lighter = deeper.
-// Hover highlights a section, click selects it (zoom + preview); a legend in the corner highlights a project.
-// Draws only what is on screen; each folder's name sits in the middle of its hexagon.
+// Honeycomb map (R12b, honey-cell look V1.1.0): canvas view of the whole vault as ONE merged honeycomb. Each folder is a
+// section; colour = project, lighter = deeper. This file handles the pointer, the zoom targets and the legend; the drawing
+// is in ../honey (painter, scene, tile-art). The legend sits under the file tree (#legend-slot).
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { TreeNode } from '../app/types';
-import { hexPoints } from '../design/hex';
-import { buildHoneycomb, cellsBox, cellXY, countMap, depthFill, edgeBetween, HEX_SIZE, legendEntries, mapBounds, pixelToAxial, type Box, type HexCell } from './honeycomb-layout';
-
-interface View { x: number; y: number; k: number } // world point at the canvas centre, and zoom (px per world unit)
+import { Icon } from '../design/icons';
+import { forgetLabels } from '../honey/labels';
+import { lookOfProject, rememberLooks } from '../honey/looks';
+import { Painter } from '../honey/painter';
+import { cellUnder, place } from '../honey/placement';
+import { makeScene, toScreen, type View } from '../honey/scene';
+import { evolveHoneycomb } from './honeycomb-live';
+import { buildHoneycomb, cellXY, countMap, HEX_SIZE, legendEntries, type Box, type HexCell, type HoneyMap } from './honeycomb-layout';
+import { TileIcon } from './TileIcon';
 
 interface Props {
   root: TreeNode | null;
@@ -16,19 +21,14 @@ interface Props {
   onOpen: (cell: HexCell) => void;
 }
 
-const LABEL_MIN = 20; // hex screen radius (px) from which every hex is labelled
-const NAME_MIN_WIDTH = 30; // below LABEL_MIN, a section at least this wide on screen (px) shows its name in the middle
-const TWEEN_MS = 280;
-const DIM = 0.42; // opacity of hexes outside the highlighted section or project
+const READ_RS = 44; // clicking a section zooms in at least until its hexes have this radius (px), so names are readable
 
 declare global {
   interface Window {
     __hiveMapProbe?: () => { x: number; y: number; rel: string; comb: number; combSize: number } | null;
+    __hiveMapState?: () => { glowing: string[]; breathing: boolean; moving: boolean; tiles: Record<string, [number, number]> } | null;
   }
 }
-
-const cssVar = (name: string, fallback: string): string =>
-  getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 
 /** Is this hex highlighted? (hovered or selected section, and the legend's project if one is picked) */
 const isLit = (c: HexCell, hv: number, pk: number, pj: number): boolean =>
@@ -36,310 +36,174 @@ const isLit = (c: HexCell, hv: number, pk: number, pj: number): boolean =>
 
 export function HoneycombMap({ root, links, selectedRel, onOpen }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const legendBox = useRef<HTMLDivElement>(null);
-  const map = useMemo(() => (root ? buildHoneycomb(root, links) : null), [root, links]);
-  const geo = useMemo(() => {
-    if (!map) return [] as Array<Box & { cx: number; cy: number }>;
-    return map.combs.map((c) => {
-      const b = cellsBox(map, c.cells);
-      return { ...b, cx: (b.x0 + b.x1) / 2, cy: (b.y0 + b.y1) / 2 };
-    });
-  }, [map]);
+  // A change on disk is fitted into the map on screen; a new vault or new links lay it out afresh.
+  const last = useRef<{ map: HoneyMap; links: Props['links']; name: string } | null>(null);
+  const map = useMemo(() => {
+    if (!root) return (last.current = null);
+    const old = last.current;
+    const next = (old && old.links === links && old.name === root.name && evolveHoneycomb(old.map, root, links)) || buildHoneycomb(root, links);
+    last.current = { map: next, links, name: root.name };
+    return next;
+  }, [root, links]);
+  const placing = useMemo(() => (map ? place(map) : null), [map]);
   const legend = useMemo(() => (map ? legendEntries(map) : []), [map]);
   const [legendSel, setLegendSel] = useState(-1);
 
-  const view = useRef<View>({ x: 0, y: 0, k: 1 });
-  const size = useRef({ w: 0, h: 0 });
-  const picked = useRef(-1); // selected section (stays highlighted, map zoomed to it)
-  const hover = useRef(-1);
-  const tween = useRef(0);
-  const raf = useRef(0);
-  const live = useRef({ map, geo, legendSel, selectedRel, onOpen });
-  live.current = { map, geo, legendSel, selectedRel, onOpen };
+  const [zoomed, setZoomed] = useState(false);
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => setSlot(document.getElementById('legend-slot')), []);
 
-  // Fit a world box into the canvas, keeping clear of the legend (beside it or below it, whichever is bigger).
+  const paint = useRef<Painter | null>(null);
+  const hover = useRef<HexCell | null>(null);
+  const drawn = useRef<HoneyMap | null>(null);
+
+  // Whatever is written in the vault glows on the map.
+  useEffect(() => window.hive.onChange((item) => paint.current?.noteChange(item)), []);
+
+  const live = useRef({ map, placing, legendSel, onOpen });
+  live.current = { map, placing, legendSel, onOpen };
+
+  // Fit a world box into the canvas.
   const fitTo = (b: Box, pad: number): View => {
-    const { w, h } = size.current;
-    const lg = legendBox.current;
-    const left = lg ? lg.offsetLeft + lg.offsetWidth + 12 : 0;
-    const top = lg ? lg.offsetTop + lg.offsetHeight + 12 : 0;
-    const fit = (aw: number, ah: number): number =>
-      Math.max(0.01, Math.min(12, Math.min(Math.max(80, aw) / Math.max(1, b.x1 - b.x0), Math.max(80, ah) / Math.max(1, b.y1 - b.y0)) * pad));
-    const [kl, kt] = [fit(w - left, h), fit(w, h - top)];
-    const [cx, cy] = [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2];
-    return kt > kl ? { x: cx, y: cy - top / (2 * kt), k: kt } : { x: cx - left / (2 * kl), y: cy, k: kl };
+    const { w, h } = paint.current!;
+    const k = Math.max(0.01, Math.min(12, Math.min(w / Math.max(1, b.x1 - b.x0), h / Math.max(1, b.y1 - b.y0)) * pad));
+    return { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2, k };
   };
-  const fitAll = (): View => (live.current.map ? fitTo(mapBounds(live.current.map), 0.94) : { x: 0, y: 0, k: 1 });
-  const toScreen = (wx: number, wy: number): [number, number] => {
-    const { x, y, k } = view.current;
-    return [(wx - x) * k + size.current.w / 2, (wy - y) * k + size.current.h / 2];
-  };
+  const fitAll = (): View => (live.current.placing && paint.current ? (paint.current.home = fitTo(live.current.placing.bounds, 0.92)) : { x: 0, y: 0, k: 1 });
   const toWorld = (sx: number, sy: number): [number, number] => {
-    const { x, y, k } = view.current;
-    return [(sx - size.current.w / 2) / k + x, (sy - size.current.h / 2) / k + y];
-  };
-  const hexPathTo = (ctx: CanvasRenderingContext2D, sx: number, sy: number, r: number): void => {
-    ctx.beginPath();
-    hexPoints(sx, sy, r).forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
-    ctx.closePath();
+    const { view: v, w, h } = paint.current!;
+    return [(sx - w / 2) / v.k + v.x, (sy - h / 2) / v.k + v.y];
   };
 
-  const draw = (): void => {
-    const el = canvas.current;
-    const { map: m, geo: g, legendSel: pj } = live.current;
-    const ctx = el?.getContext('2d');
-    if (!el || !ctx) return;
-    const { w, h } = size.current;
-    const dpr = window.devicePixelRatio || 1;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, w, h);
-    if (!m || !w || !h) return;
-    const { k } = view.current;
-    const [vx0, vy0] = toWorld(0, 0);
-    const [vx1, vy1] = toWorld(w, h);
-    const onScreen = (x: number, y: number): boolean => x >= vx0 - HEX_SIZE && x <= vx1 + HEX_SIZE && y >= vy0 - HEX_SIZE && y <= vy1 + HEX_SIZE;
-    const rs = HEX_SIZE * k;
-    const hr = rs * 0.93;
-    const fills = new Map<string, string>();
-    const fillOf = (c: HexCell): string => {
-      const key = `${c.project}:${c.depth}`;
-      let f = fills.get(key);
-      if (!f) {
-        const p = m.projects[c.project];
-        fills.set(key, (f = depthFill(c.depth, p.shallow, p.deep)));
-      }
-      return f;
-    };
-    const hv = hover.current;
-    const pk = picked.current;
-    const focus = hv >= 0 || pk >= 0 || pj >= 0;
-
-    // Hexes: project colour, lighter when deeper; spare cells are faint; the rest dims while something is highlighted.
-    for (const cell of m.cells) {
-      const on = isLit(cell, hv, pk, pj);
-      const [wx, wy] = cellXY(cell);
-      if (!onScreen(wx, wy)) continue;
-      const [sx, sy] = toScreen(wx, wy);
-      const spare = cell.kind === 'spare';
-      ctx.globalAlpha = (spare ? 0.72 : 1) * (focus && !on ? DIM : 1);
-      ctx.fillStyle = spare ? m.projects[cell.project].shallow : fillOf(cell);
-      if (hr < 1.5) {
-        ctx.fillRect(sx - 1, sy - 1, 2, 2);
-        continue;
-      }
-      hexPathTo(ctx, sx, sy, hr);
-      ctx.fill();
-      if (cell.kind === 'folder' || cell.kind === 'collapsed') {
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)';
-        ctx.lineWidth = Math.max(1, Math.min(2.5, rs * 0.1));
-        ctx.stroke();
-      }
-    }
-    ctx.globalAlpha = 1;
-
-    // Dividers: a thick border on every hex edge where two different folders meet (none inside one folder).
-    if (rs >= 2.5) {
-      const edges = (pick: (a: HexCell, b: HexCell) => boolean): void => {
-        ctx.beginPath();
-        for (const [a, b] of m.dividers) {
-          const A = m.cells[a];
-          const B = m.cells[b];
-          if (!pick(A, B) || !onScreen(...cellXY(A))) continue;
-          const [x1, y1, x2, y2] = edgeBetween(A, B);
-          ctx.moveTo(...toScreen(x1, y1));
-          ctx.lineTo(...toScreen(x2, y2));
-        }
-        ctx.stroke();
-      };
-      ctx.lineCap = 'round';
-      ctx.strokeStyle = cssVar('--bg', '#08070c');
-      ctx.lineWidth = Math.max(1.5, Math.min(7, rs * 0.26));
-      edges(() => true);
-      if (hv >= 0 || pk >= 0) {
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
-        ctx.lineWidth = Math.max(1.5, Math.min(3, rs * 0.12));
-        edges((A, B) => A.comb === hv || B.comb === hv || A.comb === pk || B.comb === pk);
-      }
-    }
-
-    // Selected hex outline.
-    const sel = live.current.selectedRel != null ? m.byRel.get(live.current.selectedRel) : undefined;
-    if (sel != null) {
-      const [sx, sy] = toScreen(...cellXY(m.cells[sel]));
-      hexPathTo(ctx, sx, sy, Math.max(hr, 4) + 2);
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-    }
-
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    if (rs >= LABEL_MIN) {
-      // Every hex labelled, inside its own hex, trimmed to fit.
-      const fs = Math.min(13, Math.max(9, rs * 0.26));
-      const maxW = hr * 1.55;
-      ctx.fillStyle = cssVar('--hex-label', '#160f03');
-      for (const cell of m.cells) {
-        if (cell.kind === 'spare') continue;
-        const [wx, wy] = cellXY(cell);
-        if (!onScreen(wx, wy)) continue;
-        const [sx, sy] = toScreen(wx, wy);
-        ctx.font = `${cell.kind === 'file' || cell.kind === 'link' ? 500 : 700} ${fs}px Inter, system-ui, sans-serif`;
-        let label = cell.name || 'vault';
-        if (ctx.measureText(label).width > maxW) {
-          while (label.length > 1 && ctx.measureText(`${label}…`).width > maxW) label = label.slice(0, -1);
-          label = `${label}…`;
-        }
-        ctx.fillText(label, sx, sy);
-      }
-    } else {
-      // The folder's name in the middle of its big hexagon, sized and trimmed to fit inside it.
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = 'rgba(8, 7, 12, 0.85)';
-      ctx.fillStyle = '#ffffff';
-      m.combs.forEach((c, i) => {
-        const b = g[i];
-        if (!b || b.x1 < vx0 || b.x0 > vx1 || b.y1 < vy0 || b.y0 > vy1) return;
-        const wide = (b.x1 - b.x0) * k;
-        if (wide < NAME_MIN_WIDTH) return;
-        ctx.font = `700 ${Math.round(Math.min(16, Math.max(9, wide * 0.13)))}px Inter, system-ui, sans-serif`;
-        let label = c.name || 'vault';
-        if (ctx.measureText(label).width > wide * 0.9) {
-          while (label.length > 3 && ctx.measureText(`${label}…`).width > wide * 0.9) label = label.slice(0, -1);
-          label = `${label}…`;
-        }
-        const [sx, sy] = toScreen(...cellXY(m.cells[c.cells[0]]));
-        ctx.strokeText(label, sx, sy);
-        ctx.fillText(label, sx, sy);
-      });
-    }
-
-    el.dataset.scale = k.toFixed(5);
-  };
   // Highlight state for the ui-smoke, written at once (a background window may run animation frames late).
   const publish = (): void => {
     const el = canvas.current;
     const m = live.current.map;
     if (!el || !m) return;
-    const [hv, pk, pj] = [hover.current, picked.current, live.current.legendSel];
+    const [hv, pk, pj] = [hover.current?.comb ?? -1, paint.current?.picked ?? -1, live.current.legendSel];
     let lit = 0;
     if (hv >= 0 || pk >= 0 || pj >= 0) for (const c of m.cells) if (isLit(c, hv, pk, pj)) lit++;
     el.dataset.zoomedComb = String(pk);
     el.dataset.hoverComb = String(hv);
     el.dataset.lit = String(lit);
   };
-  const redraw = (): void => {
+  const goTo = (target: View): void => {
     publish();
-    cancelAnimationFrame(raf.current);
-    raf.current = requestAnimationFrame(draw);
-  };
-
-  const animateTo = (target: View): void => {
-    const reduce = document.documentElement.dataset.reduceMotion === 'true' || matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const from = { ...view.current };
-    const id = ++tween.current;
-    publish();
-    if (reduce) {
-      view.current = target;
-      redraw();
-      return;
-    }
-    const t0 = performance.now();
-    const step = (now: number): void => {
-      if (id !== tween.current) return;
-      const t = Math.min(1, (now - t0) / TWEEN_MS);
-      const e = 1 - (1 - t) ** 3;
-      view.current = {
-        x: from.x + (target.x - from.x) * e,
-        y: from.y + (target.y - from.y) * e,
-        k: Math.exp(Math.log(from.k) + (Math.log(target.k) - Math.log(from.k)) * e),
-      };
-      draw();
-      if (t < 1) requestAnimationFrame(step);
-    };
-    requestAnimationFrame(step);
+    setZoomed(target.k > paint.current!.home.k * 1.25);
+    paint.current!.zoomTo(target);
   };
 
   const zoomOut = (): void => {
-    picked.current = -1;
-    animateTo(fitAll());
+    if (!paint.current) return;
+    paint.current.picked = paint.current.project = -1;
+    setLegendSel(-1);
+    goTo(fitAll());
+  };
+
+  const pickProject = (index: number): void => {
+    if (!paint.current || !live.current.placing || legendSel === index) return zoomOut();
+    paint.current.picked = -1;
+    paint.current.project = index;
+    setLegendSel(index);
+    goTo(fitTo(live.current.placing.projects[index], 0.86));
   };
 
   const hitAt = (sx: number, sy: number): HexCell | null => {
-    const m = live.current.map;
-    if (!m) return null;
-    const [wx, wy] = toWorld(sx, sy);
-    const [q, r] = pixelToAxial(wx, wy);
-    const exact = m.at.get(`${q},${r}`);
-    if (exact != null) return m.cells[exact];
-    // Zoomed far out a hex is a few pixels wide: accept the nearest neighbour within about 3 screen pixels.
-    const reach = 3 / view.current.k;
-    let best: HexCell | null = null;
-    let bestD = Infinity;
-    for (const [dq, dr] of [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]]) {
-      const i = m.at.get(`${q + dq},${r + dr}`);
-      if (i == null) continue;
-      const [cx, cy] = cellXY(m.cells[i]);
-      const d = Math.hypot(cx - wx, cy - wy);
-      if (d < bestD && d <= HEX_SIZE + reach) [best, bestD] = [m.cells[i], d];
-    }
-    return best;
+    const { map: m, placing: pl } = live.current;
+    if (!m || !pl || !paint.current) return null;
+    return cellUnder(m, ...toWorld(sx, sy), 3 / paint.current.view.k); // zoomed far out a hex is tiny: forgive 3 px
   };
 
   const click = (sx: number, sy: number): void => {
     const cell = hitAt(sx, sy);
-    const m = live.current.map;
-    const b = cell ? live.current.geo[cell.comb] : undefined;
-    if (!cell || !m || !b) return zoomOut();
-    picked.current = cell.comb;
-    const target = fitTo(b, 0.9);
-    animateTo({ ...target, k: Math.max(target.k, LABEL_MIN / HEX_SIZE) });
-    live.current.onOpen(cell.kind === 'spare' ? m.cells[m.combs[cell.comb].cells[0]] : cell); // a spare cell opens its folder
+    const { map: m, placing: pl } = live.current;
+    const p = paint.current;
+    if (!cell || !m || !pl || !p) return zoomOut();
+    p.picked = cell.comb;
+    p.project = -1;
+    setLegendSel(-1);
+    const b = pl.combs[cell.comb];
+    const k = Math.min(Math.max(fitTo(b, 0.9).k, READ_RS / HEX_SIZE), Math.max(p.view.k, 8));
+    // A section bigger than the screen is centred on the clicked hex, without scrolling past its edges.
+    const [cx, cy] = cellXY(cell);
+    const centre = (at: number, lo: number, hi: number, half: number): number => (hi - lo <= half * 2 ? (lo + hi) / 2 : Math.max(lo + half, Math.min(hi - half, at)));
+    goTo({ x: centre(cx, b.x0, b.x1, (p.w / 2 / k) * 0.9), y: centre(cy, b.y0, b.y1, (p.h / 2 / k) * 0.9), k });
+    live.current.onOpen(cell);
   };
 
-  const setHover = (comb: number): void => {
-    if (comb === hover.current) return;
-    hover.current = comb;
-    redraw();
+  const setHover = (cell: HexCell | null): void => {
+    if (cell === hover.current) return;
+    const other = cell?.comb !== hover.current?.comb;
+    hover.current = cell;
+    publish();
+    paint.current?.setHover(cell, other);
   };
 
-  // Size, first fit, and refit whenever the map changes.
+  // The painter lives as long as the canvas: size it, and fit the map the first time.
   useEffect(() => {
     const el = canvas.current;
     if (!el) return;
+    const p = (paint.current = new Painter(el));
     const ro = new ResizeObserver(() => {
-      const first = !size.current.w;
-      const dpr = window.devicePixelRatio || 1;
-      size.current = { w: el.clientWidth, h: el.clientHeight };
-      el.width = Math.round(el.clientWidth * dpr);
-      el.height = Math.round(el.clientHeight * dpr);
-      if (first) view.current = fitAll();
-      redraw();
+      const atHome = !p.w || p.view.k <= p.home.k * 1.02;
+      p.resize(el.clientWidth, el.clientHeight);
+      const all = fitAll();
+      if (atHome && p.picked < 0) p.show(all);
     });
     ro.observe(el);
-    return () => ro.disconnect();
+    let on = true;
+    void document.fonts.ready.then(() => {
+      forgetLabels(); // measured with the fallback font until Inter is there
+      if (on) p.repaint();
+    });
+    return () => {
+      on = false;
+      ro.disconnect();
+      p.destroy();
+      paint.current = null;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
-    // Links arriving only reorder notes inside a section: keep a zoomed-in view, refit otherwise.
-    if (map && picked.current >= map.combs.length) picked.current = -1;
-    if (picked.current < 0) {
-      tween.current++;
-      if (size.current.w) view.current = fitAll();
-    }
+    const p = paint.current;
     const el = canvas.current;
-    if (el && map) {
-      const n = countMap(map);
-      el.dataset.combs = String(n.combs);
-      el.dataset.files = String(n.files);
-      el.dataset.ready = '1';
+    if (!p || !el || !map || !placing) return;
+    rememberLooks(map.projects);
+    hover.current = null;
+    // Sections and projects are numbered anew: find the picked ones again by name.
+    const was = drawn.current;
+    drawn.current = map;
+    const folder = p.picked >= 0 ? was?.combs[p.picked] : undefined;
+    p.picked = folder ? map.combs.findIndex((c) => c.rel === folder.rel) : -1;
+    if (p.project >= 0) {
+      p.project = map.projects.findIndex((q) => q.key === was?.projects[p.project]?.key && q.cells > 0);
+      setLegendSel(p.project);
     }
-    redraw();
+    const lost = !!folder && p.picked < 0;
+    p.setScene(makeScene(map, placing, map.projects.map(lookOfProject)));
+    // Zoomed in: stay on the same folder, also when it moved. Zoomed out: keep the whole vault in view.
+    const atHome = p.view.k <= p.home.k * 1.02;
+    const all = p.w ? fitAll() : null;
+    if (folder && was && p.picked >= 0) {
+      const [a, b] = [cellXY(was.cells[folder.cells[0]]), cellXY(map.cells[map.combs[p.picked].cells[0]])];
+      if (a[0] !== b[0] || a[1] !== b[1]) p.zoomTo({ ...p.view, x: p.view.x + b[0] - a[0], y: p.view.y + b[1] - a[1] });
+    } else if (all && (lost || !was)) p.show(all);
+    else if (all && atHome && p.project < 0) p.zoomTo(all);
+    if (lost) setZoomed(false);
+    const n = countMap(map);
+    el.dataset.combs = String(n.combs);
+    el.dataset.files = String(n.files);
+    el.dataset.ready = '1';
+    publish();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map]);
 
-  useEffect(redraw, [selectedRel, legendSel]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (paint.current) paint.current.selected = selectedRel;
+    paint.current?.repaint();
+    publish();
+  }, [selectedRel, legendSel]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Escape clears the selection and zooms out; a probe lets the ui-smoke hover and click a real note hex.
   useEffect(() => {
@@ -348,31 +212,38 @@ export function HoneycombMap({ root, links, selectedRel, onOpen }: Props) {
     };
     window.addEventListener('keydown', onKey);
     window.__hiveMapProbe = () => {
-      const m = live.current.map;
+      const { map: m, placing: pl } = live.current;
       const el = canvas.current;
-      if (!m || !el) return null;
+      const p = paint.current;
+      if (!m || !pl || !p || !el) return null;
       const pick =
         m.cells.find((c) => c.kind === 'file' && c.depth >= 2 && /\.md$/i.test(c.name) && m.combs[c.comb].cells.length > 3) ??
         m.cells.find((c) => c.kind === 'file' && /\.md$/i.test(c.name));
       if (!pick) return null;
-      const [sx, sy] = toScreen(...cellXY(pick));
+      const [sx, sy] = toScreen(p.view, p.w, p.h, ...cellXY(pick));
       const rect = el.getBoundingClientRect();
       return { x: rect.left + sx, y: rect.top + sy, rel: pick.rel, comb: pick.comb, combSize: m.combs[pick.comb].cells.length };
+    };
+    window.__hiveMapState = () => {
+      const m = live.current.map;
+      return m && paint.current ? { ...paint.current.state(), tiles: Object.fromEntries(m.cells.map((c) => [c.rel, [c.q, c.r]])) } : null;
     };
     return () => {
       window.removeEventListener('keydown', onKey);
       delete window.__hiveMapProbe;
+      delete window.__hiveMapState;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Pan by drag, zoom by wheel at the cursor, hover to highlight a section, click to select it.
+  // Pan by drag, zoom by wheel at the cursor, hover to outline a section, click to select it.
   const drag = useRef<{ sx: number; sy: number; vx: number; vy: number; moved: boolean } | null>(null);
   const local = (e: { clientX: number; clientY: number }): [number, number] => {
     const rect = canvas.current!.getBoundingClientRect();
     return [e.clientX - rect.left, e.clientY - rect.top];
   };
 
+  const key = lookOfProject(legend.find((p) => p.name === 'The Hive') ?? legend[0] ?? { key: '', shallow: '#f3e3a6', deep: '#faf2d2' });
   return (
     <>
       <canvas
@@ -382,53 +253,56 @@ export function HoneycombMap({ root, links, selectedRel, onOpen }: Props) {
         aria-label="Honeycomb map of every folder and file, coloured by project. Click a section to zoom in and preview it; Escape zooms out."
         onPointerDown={(e) => {
           const [sx, sy] = local(e);
-          drag.current = { sx, sy, vx: view.current.x, vy: view.current.y, moved: false };
+          drag.current = { sx, sy, vx: paint.current?.view.x ?? 0, vy: paint.current?.view.y ?? 0, moved: false };
           e.currentTarget.setPointerCapture(e.pointerId);
         }}
         onPointerMove={(e) => {
           const d = drag.current;
           const [sx, sy] = local(e);
           if (!d) {
-            setHover(hitAt(sx, sy)?.comb ?? -1);
+            setHover(hitAt(sx, sy));
             return;
           }
           if (!d.moved && Math.hypot(sx - d.sx, sy - d.sy) < 4) return;
           d.moved = true;
-          tween.current++;
-          view.current = { ...view.current, x: d.vx - (sx - d.sx) / view.current.k, y: d.vy - (sy - d.sy) / view.current.k };
-          redraw();
+          const p = paint.current;
+          if (p) p.show({ ...p.view, x: d.vx - (sx - d.sx) / p.view.k, y: d.vy - (sy - d.sy) / p.view.k });
         }}
-        onPointerLeave={() => setHover(-1)}
+        onPointerLeave={() => setHover(null)}
         onPointerUp={(e) => {
           const d = drag.current;
           drag.current = null;
           if (d && !d.moved) click(...local(e));
         }}
         onWheel={(e) => {
+          const p = paint.current;
+          if (!p) return;
           const [sx, sy] = local(e);
           const [wx, wy] = toWorld(sx, sy);
-          const k = Math.max(0.01, Math.min(12, view.current.k * Math.exp(-e.deltaY * 0.0015)));
-          tween.current++;
-          view.current = { k, x: wx - (sx - size.current.w / 2) / k, y: wy - (sy - size.current.h / 2) / k };
-          redraw();
+          const k = Math.max(0.01, Math.min(12, p.view.k * Math.exp(-e.deltaY * 0.0015)));
+          p.show({ k, x: wx - (sx - p.w / 2) / k, y: wy - (sy - p.h / 2) / k });
+          setZoomed(k > p.home.k * 1.25);
         }}
       />
-      {legend.length > 0 && (
-        <div ref={legendBox} className="hex-legend" role="group" aria-label="Projects (click to highlight)">
+      <button type="button" className={`map-back${zoomed ? ' on' : ''}`} onClick={zoomOut}>
+        <Icon name="chevron" size={14} /> Whole vault
+      </button>
+      {!zoomed && <p className="stage-note">Click a section to zoom in, drag to pan, wheel to zoom</p>}
+      {slot && legend.length > 0 && createPortal(
+        <div className="hex-legend" role="group" aria-label="Projects (click to zoom to one)">
           {legend.map((p) => (
-            <button
-              key={p.key}
-              type="button"
-              className={`hex-legend-row${legendSel === p.index ? ' on' : ''}`}
-              aria-pressed={legendSel === p.index}
-              onClick={() => setLegendSel((s) => (s === p.index ? -1 : p.index))}
-            >
-              <span className="hex-legend-swatch" style={{ background: `linear-gradient(90deg, ${p.shallow}, ${p.deep})` }} />
+            <button key={p.key} type="button" className={`hex-legend-row${legendSel === p.index ? ' on' : ''}`} aria-pressed={legendSel === p.index} onClick={() => pickProject(p.index)}>
+              <TileIcon look={lookOfProject(p)} kind="file" size={26} />
               <span className="hex-legend-name">{p.name}</span>
               <span className="hex-legend-count">{p.files}</span>
             </button>
           ))}
-        </div>
+          <div className="hex-legend-key">
+            <span><TileIcon look={key} kind="file" size={22} /> File</span>
+            <span><TileIcon look={key} kind="folder" size={22} /> Folder</span>
+          </div>
+        </div>,
+        slot,
       )}
     </>
   );

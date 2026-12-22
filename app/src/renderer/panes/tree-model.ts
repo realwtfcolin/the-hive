@@ -1,6 +1,8 @@
 // Flattens the folder tree into visible rows for the virtualized list, and picks an icon + colour per row.
 import type { TreeNode } from '../app/types';
 import type { IconName } from '../design/icons';
+import { lookForRel } from '../honey/looks';
+import { projectKey } from './honeycomb-layout';
 
 export interface Row {
   key: string;
@@ -30,22 +32,23 @@ export interface Look {
   icon: IconName;
   color: string;
   tag?: string;
+  solid?: boolean; // a project folder: its cell is filled
 }
 
-/** Name-based look until R2/R3 classification reaches the renderer. Colours follow DECISIONS "File colours". */
+/** Icon by name; folders are cells in their project's yellow, files stay neutral (V1.1.0). */
 export function lookOf(row: Row, inMemory: boolean): Look {
   const n = row.node;
   if (n.kind === 'collapsed') return { icon: 'collapsed', color: 'var(--text-3)', tag: n.count != null && n.count >= 0 ? `${n.count}` : '?' };
   if (n.kind === 'link') return { icon: 'link', color: 'var(--text-3)', tag: 'link' };
-  if (n.kind === 'folder') return { icon: row.expanded ? 'folder-open' : 'folder', color: 'var(--amber)' };
+  if (n.kind === 'folder') return { icon: 'cell', color: lookForRel(row.key).shallow, solid: projectKey(row.key) === row.key };
   const lower = n.name.toLowerCase();
   const path = row.key.toLowerCase();
   if (lower === 'memory.md') return { icon: 'index', color: 'var(--amber)', tag: 'index' };
   if (lower === 'claude.md') return { icon: 'claude-md', color: 'var(--amber)' };
-  if (/^settings(\.local)?\.json$/.test(lower) || /(^|\/)(hooks|plugins)\//.test(path)) return { icon: 'settings', color: 'var(--cyan)' };
-  if (lower === 'skill.md' || /(^|\/)skills\//.test(path)) return { icon: 'skill', color: 'var(--violet)' };
-  if (/(^|\/)agents\//.test(path)) return { icon: 'agent', color: 'var(--magenta)' };
-  if (lower.endsWith('.md') && (inMemory || /(^|\/)memory\//.test(path))) return { icon: 'memory', color: 'var(--sky)' };
+  if (/^settings(\.local)?\.json$/.test(lower) || /(^|\/)(hooks|plugins)\//.test(path)) return { icon: 'settings', color: 'var(--text-2)' };
+  if (lower === 'skill.md' || /(^|\/)skills\//.test(path)) return { icon: 'skill', color: 'var(--text-2)' };
+  if (/(^|\/)agents\//.test(path)) return { icon: 'agent', color: 'var(--text-2)' };
+  if (lower.endsWith('.md') && (inMemory || /(^|\/)memory\//.test(path))) return { icon: 'memory', color: 'var(--text-2)' };
   if (lower.endsWith('.md')) return { icon: 'note', color: 'var(--text-2)' };
   return { icon: 'file', color: 'var(--text-3)' };
 }

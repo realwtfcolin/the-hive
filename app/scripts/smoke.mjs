@@ -50,7 +50,7 @@ child.on('exit', (code) => {
     'tree unchanged after click': m.treeRows > 0 && m.treeSameAfterClick === true,
     'Escape cleared + zoomed back out': !!m.out && m.out.scale < m.after.scale && m.out.zoomedComb === -1 && (m.out.hoverComb >= 0 || m.out.lit === 0),
     'tree unchanged after Escape': m.treeSameAfterEsc === true,
-    'screenshot saved': fs.existsSync(path.join(dest, 'R12b-honeycomb.png')) && fs.existsSync(path.join(dest, 'R12b-honeycomb-whole.png')),
+    'screenshot saved': [`whole`, `zoomed`].every((n) => fs.existsSync(path.join(dest, `${r.version}-honeycomb-${n}.png`))),
     'axe: no serious violations': r.r11?.violations?.length === 0,
     'keyboard reaches every pane': r.r11?.missed?.length === 0,
     'arrow keys move the tree selection': r.r11?.arrows === true,

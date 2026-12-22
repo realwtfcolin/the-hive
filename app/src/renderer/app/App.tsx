@@ -1,6 +1,5 @@
-// Shell layout: toolbar on top; tree (left), Changed strip + stage (centre), preview (right).
+// Shell layout: toolbar on top; tree and legend (left), map or treemap (centre), preview (right).
 import { useCallback, useEffect, useState } from 'react';
-import { Changed } from '../panes/Changed';
 import { ErrorBoundary } from '../panes/ErrorBoundary';
 import { SettingsDialog } from '../panes/Settings';
 import { Preview } from '../panes/Preview';
@@ -52,11 +51,20 @@ export function App() {
     };
   }, [current]);
 
+  // Starts the folder watcher: tree reload, the dashboard's "last change" time and memory health all depend on it.
+  useEffect(() => {
+    if (current) window.hive.startChanges(current).catch(() => undefined);
+  }, [current]);
+
   // Reload the tree when files or folders are added, removed or renamed on disk. Selection stays.
   useEffect(() => {
     if (!current) return;
     let live = true;
-    const off = window.hive.onTreeChange(() => {
+    let busy = false;
+    let again = false; // changes that come in while the tree is being read are read once more afterwards
+    const reload = (): void => {
+      if (busy) return void (again = true);
+      busy = true;
       window.hive
         .listTree(current)
         .then((r) => {
@@ -64,8 +72,13 @@ export function App() {
           setError(null);
           setResult((old) => (old && JSON.stringify(old.root) === JSON.stringify(r.root) ? old : r));
         })
-        .catch((e: unknown) => live && setError(String(e)));
-    });
+        .catch((e: unknown) => live && setError(String(e)))
+        .finally(() => {
+          busy = false;
+          if (live && again) (again = false), reload();
+        });
+    };
+    const off = window.hive.onTreeChange(reload);
     return () => {
       live = false;
       off();
@@ -91,7 +104,7 @@ export function App() {
   const onSelect = useCallback((r: Row) => setSelected(r), []);
   const onOpenHex = useCallback((c: HexCell) => {
     if (!c.rel) return; // the vault's own centre hex only zooms
-    setSelected({ key: c.rel, node: { name: c.name, kind: c.kind === 'spare' ? 'folder' : c.kind }, depth: Math.max(0, c.depth - 1), parentKey: null, expanded: false, expandable: false });
+    setSelected({ key: c.rel, node: { name: c.name, kind: c.kind }, depth: Math.max(0, c.depth - 1), parentKey: null, expanded: false, expandable: false });
   }, []);
   const project = projects.find((p) => p.id === current) ?? null;
 
@@ -114,9 +127,9 @@ export function App() {
           </ErrorBoundary>
         )}
         {!result && !error && <div className="tree-skeleton" aria-hidden="true" />}
+        <div id="legend-slot" />
       </aside>
       <main className="centre" id="main" tabIndex={-1}>
-        <Changed projectId={current} />
         <div className="view-toggle" role="group" aria-label="Centre view">
           <button type="button" aria-pressed={view === 'hex'} onClick={() => setView('hex')}>Hexes</button>
           <button type="button" aria-pressed={view === 'treemap'} onClick={() => setView('treemap')}>Treemap</button>

@@ -1,18 +1,17 @@
-// Honeycomb map layout. Pure. Every folder is a section shaped as a big hexagon built from file hexes: its own folder
-// hex in the middle, its files around it, and a few faint spare cells to complete the outline. The biggest folder of a
-// project is its middle and the folder tree grows outwards from it, then the projects are packed against each other.
-// Keeping each folder hexagonal comes first, so small gaps between sections are allowed. [[wikilinked]] notes sit next
-// to each other in a folder. Adding a file fills a spare cell of its own section, so no other hexagon moves, unless it
-// makes another folder the biggest of its project.
+// Honeycomb map layout. Pure. Every folder is a section: its own folder hex in the middle and its files in rings around it,
+// as close to a hexagon as their number allows. There are no filler hexes (V1.2.0): a folder with nothing in it is one hex.
+// The biggest folder of a project is its middle and the folder tree grows outwards from it, then the projects are packed
+// against each other, so the whole map is one connected comb. [[wikilinked]] notes sit next to each other in a folder.
+// Small changes on disk do not come through here: honeycomb-live.ts fits them into the map that is on screen.
 import type { TreeNode } from '../app/types';
 import { axialToPixel } from '../design/hex';
 
-export type CellKind = TreeNode['kind'] | 'spare';
+export type CellKind = TreeNode['kind'];
 
 export interface HexCell {
   q: number;
   r: number;
-  rel: string; // path relative to the vault root, forward slashes ('' = root folder; spares get '<folder>#spareN')
+  rel: string; // path relative to the vault root, forward slashes ('' = root folder)
   name: string;
   kind: CellKind;
   depth: number; // folder levels above this item (root folder = 0, its files = 1)
@@ -26,8 +25,7 @@ export interface Comb {
   depth: number;
   parent: number; // -1 for the root section
   project: number;
-  cells: number[]; // indices into HoneyMap.cells; cells[0] is the folder's own hex, spares come last
-  spare: number; // empty cells left to grow into
+  cells: number[]; // indices into HoneyMap.cells; cells[0] is the folder's own hex
 }
 
 export interface Family {
@@ -47,61 +45,50 @@ export interface HoneyMap {
   combs: Comb[];
   projects: Project[];
   at: Map<string, number>; // "q,r" -> cell index
-  byRel: Map<string, number>; // rel -> cell index (no spares)
+  byRel: Map<string, number>; // rel -> cell index
   dividers: Array<[number, number]>; // adjacent cells of different sections: a thick border goes on their shared edge
 }
 
 const FORWARD: Array<[number, number]> = [[1, 0], [0, 1], [-1, 1]]; // half the neighbour directions: each pair once
-const DIRS: Array<[number, number]> = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]]; // all six neighbours
-const hexDist = (a: readonly [number, number], b: readonly [number, number]): number =>
+export const DIRS: Array<[number, number]> = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]]; // all six neighbours
+export const hexDist = (a: readonly [number, number], b: readonly [number, number]): number =>
   (Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[0] + a[1] - b[0] - b[1])) / 2;
 
-type Cell2 = [number, number];
+export type Cell2 = [number, number];
 
 /**
- * The smallest hexagon-shaped patch with at least n cells (never fewer than 7), middle cell first, then outwards.
- * Between two regular hexagons it grows one side at a time, so it always keeps six straight sides.
+ * The most compact patch of exactly n cells: the middle first, then ring after ring. A ring that is not full is one run of
+ * neighbouring cells, and it starts beside a corner, so every cell in it touches at least two others where possible.
  */
 export function hexShape(n: number): Cell2[] {
-  const lim = [1, 1, 1, 1, 1, 1]; // how far the patch reaches on -q, +q, -r, +r, -s, +s
-  const faces = [1, 3, 5, 0, 2, 4];
-  for (let step = 0; ; step++) {
-    const cells: Cell2[] = [];
-    for (let q = -lim[0]; q <= lim[1]; q++)
-      for (let r = -lim[2]; r <= lim[3]; r++) if (-q - r >= -lim[4] && -q - r <= lim[5]) cells.push([q, r]);
-    if (cells.length >= n) {
-      const mean = cells.reduce((m, c) => [m[0] + c[0] / cells.length, m[1] + c[1] / cells.length], [0, 0]);
-      const mid: Cell2 = [Math.round(mean[0]), Math.round(mean[1])];
-      const angle = (c: Cell2): number => {
-        const [x, y] = axialToPixel(c[0] - mid[0], c[1] - mid[1], 1);
-        return Math.atan2(y, x);
-      };
-      return cells
-        .sort((a, b) => hexDist(a, mid) - hexDist(b, mid) || angle(a) - angle(b))
-        .map(([q, r]) => [q - mid[0], r - mid[1]] as Cell2);
-    }
-    lim[faces[step % 6]]++;
+  const cells: Cell2[] = [[0, 0]];
+  for (let ring = 1; cells.length < n; ring++) {
+    const round: Cell2[] = [];
+    let [q, r] = [-ring, ring];
+    for (const [dq, dr] of DIRS) for (let i = 0; i < ring; i++) (round.push([q, r]), (q += dq), (r += dr));
+    cells.push(...round.slice(1), round[0]);
   }
+  return cells.slice(0, n);
 }
 
 // ---- Colour by project ----------------------------------------------------------------------------
 
 /** Colour families by project folder name (lower case). Projects not listed get an EXTRA family; the rest is NEUTRAL. */
 export const PROJECT_COLOURS: Record<string, Family> = {
-  'the hive': { shallow: '#b07a10', deep: '#ffe6a8' },
-  'network dashboard': { shallow: '#1f9ea1', deep: '#c4f7f8' },
-  'clip n farm': { shallow: '#6f9a1c', deep: '#e6ffc0' },
-  'mc modding': { shallow: '#d0654f', deep: '#ffd6cf' },
-  'central information network': { shallow: '#4f8fd6', deep: '#d3e8ff' },
-  claude: { shallow: '#9273e0', deep: '#e6dcff' },
+  'the hive': { shallow: '#f5a800', deep: '#ffcb5c' },
+  'network dashboard': { shallow: '#ffe438', deep: '#fff08c' },
+  'clip n farm': { shallow: '#b8a51e', deep: '#d2c468' },
+  'mc modding': { shallow: '#d9b45a', deep: '#ebd296' },
+  'central information network': { shallow: '#9c8b3a', deep: '#bfb176' },
+  claude: { shallow: '#be7f1f', deep: '#d9a860' },
 };
 export const EXTRA_COLOURS: Family[] = [
-  { shallow: '#c95aa6', deep: '#ffd3f2' },
-  { shallow: '#2f9f73', deep: '#c8ffe8' },
-  { shallow: '#a08a1e', deep: '#fff2b0' },
+  { shallow: '#e0cb6e', deep: '#eedfa0' },
+  { shallow: '#cfa21c', deep: '#e3c264' },
+  { shallow: '#a8803a', deep: '#c9a970' },
 ];
-export const NEUTRAL: Family = { shallow: '#8a8478', deep: '#ece8df' };
-export const HEX_LABEL = '#160f03'; // mirrors --hex-label
+export const NEUTRAL: Family = { shallow: '#f3e3a6', deep: '#f8ecbe' };
+export const HEX_LABEL = '#140b00'; // mirrors --hex-label
 
 /** Project a path belongs to: 'Projects/<name>' or 'Claude' (agents, skills, automation); '' = everything else. */
 export function projectKey(rel: string): string {
@@ -121,7 +108,7 @@ export function legendEntries(m: HoneyMap): Array<Project & { index: number }> {
 const joinRel = (parent: string, name: string): string => (parent ? `${parent}/${name}` : name);
 const isSection = (n: TreeNode): boolean => n.kind === 'folder' || n.kind === 'collapsed';
 
-interface Item {
+export interface Item {
   name: string;
   kind: CellKind;
   rel: string;
@@ -140,7 +127,16 @@ function chainByLinks(items: Item[], linked: Map<string, Set<string>>): Item[] {
   return out;
 }
 
-export function buildHoneycomb(root: TreeNode, links: ReadonlyArray<readonly [string, string]> = []): HoneyMap {
+export interface Section {
+  node: TreeNode;
+  rel: string;
+  depth: number;
+  parent: number;
+  items: Item[]; // its files, in the order they are placed
+}
+
+/** Every folder of the tree as a section, parents before their sub-folders. */
+export function collectSections(root: TreeNode, links: ReadonlyArray<readonly [string, string]>): Section[] {
   const linked = new Map<string, Set<string>>();
   for (const [a, b] of links) {
     if (a === b) continue;
@@ -149,7 +145,7 @@ export function buildHoneycomb(root: TreeNode, links: ReadonlyArray<readonly [st
   }
 
   // Sections in depth-first order (children in tree order), so a sub-folder follows its parent on the path.
-  const secs: Array<{ node: TreeNode; rel: string; depth: number; parent: number; items: Item[] }> = [];
+  const secs: Section[] = [];
   const walk = (node: TreeNode, rel: string, depth: number, parent: number): void => {
     const id = secs.length;
     const kids = node.kind === 'folder' ? node.children ?? [] : [];
@@ -158,10 +154,18 @@ export function buildHoneycomb(root: TreeNode, links: ReadonlyArray<readonly [st
     for (const c of kids) if (isSection(c)) walk(c, joinRel(rel, c.name), depth + 1, id);
   };
   walk(root, '', 0, -1);
+  return secs;
+}
 
+/** A fresh map of the whole tree. */
+export function buildHoneycomb(root: TreeNode, links: ReadonlyArray<readonly [string, string]> = []): HoneyMap {
+  const secs = collectSections(root, links);
   const shapes = secs.map((s) => hexShape(1 + s.items.length));
-  const coords = placeSections(secs.map((s) => s.parent), secs.map((s) => projectKey(s.rel)), secs.map((s) => s.items.length), shapes);
+  return assemble(secs, placeSections(secs.map((s) => s.parent), secs.map((s) => projectKey(s.rel)), secs.map((s) => s.items.length), shapes));
+}
 
+/** The finished map: coords[section] = the folder's hex, then one hex per item. */
+export function assemble(secs: Section[], coords: Cell2[][]): HoneyMap {
   const projects: Project[] = [{ key: '', name: 'Everything else', ...NEUTRAL, files: 0, cells: 0 }];
   const projIdx = new Map<string, number>([['', 0]]);
   let extra = 0;
@@ -185,13 +189,11 @@ export function buildHoneycomb(root: TreeNode, links: ReadonlyArray<readonly [st
   secs.forEach((s, id) => {
     let step = 0;
     const project = projectOf(s.rel);
-    const spare = shapes[id].length - 1 - s.items.length;
-    const comb: Comb = { rel: s.rel, name: s.node.name, depth: s.depth, parent: s.parent, project, cells: [], spare };
+    const comb: Comb = { rel: s.rel, name: s.node.name, depth: s.depth, parent: s.parent, project, cells: [] };
     combs.push(comb);
     const items: Array<Item & { depth: number }> = [
       { name: s.node.name, kind: s.node.kind, rel: s.rel, depth: s.depth },
       ...s.items.map((it) => ({ ...it, depth: s.depth + 1 })),
-      ...Array.from({ length: spare }, (_, k) => ({ name: '', kind: 'spare' as const, rel: `${s.rel}#spare${k}`, depth: s.depth + 1 })),
     ];
     for (const it of items) {
       const [q, r] = coords[id][step++];
@@ -199,7 +201,7 @@ export function buildHoneycomb(root: TreeNode, links: ReadonlyArray<readonly [st
       cells.push({ q, r, rel: it.rel, name: it.name, kind: it.kind, depth: it.depth, comb: id, project });
       comb.cells.push(ci);
       at.set(`${q},${r}`, ci);
-      if (it.kind !== 'spare') byRel.set(it.rel, ci);
+      byRel.set(it.rel, ci);
       if (it.kind === 'file') projects[project].files++;
     }
     projects[project].cells += items.length;
@@ -244,20 +246,20 @@ export function growOrder(parent: number[], project: string[], items: number[], 
   return order;
 }
 
-interface Patch {
+export interface Patch {
   cells: Cell2[];
   taken: Set<number>;
 }
-const num = (q: number, r: number): number => q * 100_000 + r;
-const shift = (cells: Cell2[], [q, r]: Cell2): Cell2[] => cells.map(([a, b]) => [a + q, b + r] as Cell2);
-const addTo = (p: Patch, cells: Cell2[]): void => cells.forEach((c) => (p.cells.push(c), p.taken.add(num(c[0], c[1]))));
+export const num = (q: number, r: number): number => q * 100_000 + r;
+export const shift = (cells: Cell2[], [q, r]: Cell2): Cell2[] => cells.map(([a, b]) => [a + q, b + r] as Cell2);
+export const addTo = (p: Patch, cells: Cell2[]): void => cells.forEach((c) => (p.cells.push(c), p.taken.add(num(c[0], c[1]))));
 
 /**
  * The free spot for `cells` that touches one of `from`: nearest to `target`, with `pull` hexes of distance forgiven per
  * shared edge and `cost` hexes added. Only spots within `slack` hexes of the nearest one are compared. Null when
  * nothing fits there.
  */
-function bestSpot(cells: Cell2[], from: Cell2[], onto: Patch, target: Cell2, pull: number, slack = Infinity, cost?: (at: Cell2) => number): Cell2 | null {
+export function bestSpot(cells: Cell2[], from: Cell2[], onto: Patch, target: Cell2, pull: number, slack = Infinity, cost?: (at: Cell2) => number): Cell2 | null {
   const inside = new Set(cells.map(([q, r]) => num(q, r)));
   const rim = cells.filter(([q, r]) => DIRS.some(([a, b]) => !inside.has(num(q + a, r + b))));
   // The cell across every outer edge (a cell that faces two edges is in here twice).
@@ -391,7 +393,7 @@ function placeSections(parent: number[], project: string[], items: number[], sha
   }
 
   const dock = (list: number[], onto: Patch): void => {
-    const spot = onto.cells.length ? bestSpot(list.flatMap((id) => coords[id]), onto.cells, onto, [0, 0], 0.2, 3)! : ([0, 0] as Cell2);
+    const spot = onto.cells.length ? bestSpot(list.flatMap((id) => coords[id]), onto.cells, onto, [0, 0], 0.6, 4)! : ([0, 0] as Cell2);
     for (const id of list) addTo(onto, (coords[id] = shift(coords[id], spot)));
   };
   const map: Patch = { cells: [], taken: new Set() };
@@ -403,7 +405,7 @@ function placeSections(parent: number[], project: string[], items: number[], sha
   return coords;
 }
 
-/** Counts for the "everything is on the map" check (spare cells are not counted). */
+/** Counts for the "everything is on the map" check. */
 export function countMap(m: HoneyMap): { combs: number; files: number; links: number } {
   let files = 0;
   let links = 0;
@@ -417,8 +419,8 @@ export function countMap(m: HoneyMap): { combs: number; files: number; links: nu
 // ---- Depth shading -------------------------------------------------------------------------------
 
 export const DEPTH_STEPS = 6; // levels after which the hex stops getting lighter
-export const HEX_SHALLOW = '#b07a10'; // mirrors --hex-shallow
-export const HEX_DEEP = '#ffe6a8'; // mirrors --hex-deep
+export const HEX_SHALLOW = '#f5a800'; // mirrors --hex-shallow
+export const HEX_DEEP = '#ffcb5c'; // mirrors --hex-deep
 
 const toRgb = (hex: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
 

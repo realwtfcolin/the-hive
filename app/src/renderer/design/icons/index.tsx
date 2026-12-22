@@ -3,9 +3,10 @@ import type { ReactNode, SVGProps } from 'react';
 
 export type IconName =
   | 'hive' | 'folder' | 'folder-open' | 'file' | 'note' | 'memory' | 'index' | 'settings' | 'skill'
-  | 'agent' | 'claude-md' | 'collapsed' | 'link' | 'chevron' | 'search' | 'clock' | 'eye' | 'graph' | 'layers';
+  | 'agent' | 'claude-md' | 'collapsed' | 'link' | 'chevron' | 'search' | 'clock' | 'eye' | 'graph' | 'layers' | 'cell';
 
 const P: Record<IconName, ReactNode> = {
+  cell: <path d="M12 3 19.8 7.5v9L12 21l-7.8-4.5v-9Z" />,
   hive: (
     <>
       <path d="M12 2.5 16.3 5v5L12 12.5 7.7 10V5Z" />

@@ -20,7 +20,7 @@ export function createMainWindow(saved: WindowState | null = null): BrowserWindo
     ...(b && saved?.onScreen ? { x: b.x, y: b.y } : {}),
     minWidth: 900,
     minHeight: 600,
-    backgroundColor: '#08070c',
+    backgroundColor: '#07090d',
     title: `The Hive ${VERSION_LABEL}`,
     show: false,
     autoHideMenuBar: true,

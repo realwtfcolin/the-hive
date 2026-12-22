@@ -51,7 +51,7 @@ export interface DiffLine {
   text: string;
 }
 
-/** One change shown in the Changed strip (mirrors main/changes.ts ChangeItem). */
+/** One change on disk; it glows on the map (mirrors main/changes.ts ChangeItem). */
 export interface ChangeItem {
   kind: 'created' | 'modified' | 'deleted' | 'renamed';
   path: string;

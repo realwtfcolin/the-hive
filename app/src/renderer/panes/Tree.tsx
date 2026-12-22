@@ -2,6 +2,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { TreeNode } from '../app/types';
 import { Icon } from '../design/icons';
+import { lookForRel } from '../honey/looks';
 import { expandToDepth, flatten, lookOf, type Row } from './tree-model';
 
 const ROW_H = 26;
@@ -104,7 +105,7 @@ export function Tree({ root, inMemory, selectedKey, onSelect }: Props) {
               aria-expanded={r.expandable ? r.expanded : undefined}
               aria-selected={i === sel}
               className={`tree-row${i === sel ? ' is-selected' : ''}`}
-              style={{ top: i * ROW_H, paddingLeft: 8 + r.depth * INDENT }}
+              style={{ top: i * ROW_H, paddingLeft: 8 + r.depth * INDENT, ['--row-colour' as string]: lookForRel(r.key).shallow }}
               onClick={() => {
                 onSelect(r);
                 if (r.expandable) toggle(r.key);
@@ -114,7 +115,7 @@ export function Tree({ root, inMemory, selectedKey, onSelect }: Props) {
               <span className={`tree-caret${r.expanded ? ' is-open' : ''}`} style={{ visibility: r.expandable ? 'visible' : 'hidden' }}>
                 <Icon name="chevron" size={12} />
               </span>
-              <Icon name={look.icon} size={15} style={{ color: look.color, flex: 'none' }} />
+              <Icon name={look.icon} size={15} style={{ color: look.color, flex: 'none', ...(look.solid ? { fill: look.color } : {}) }} />
               <span className="tree-name">{r.node.name}</span>
               {look.tag && <span className="tree-tag">{look.tag}</span>}
             </div>

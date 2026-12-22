@@ -17,7 +17,7 @@ const PREVIEW =
   "(() => { const p = document.querySelector('aside.preview'); return { title: p?.querySelector('.preview-title')?.innerText ?? '', body: (p?.querySelector('.preview-body')?.innerText ?? '').slice(0, 300) }; })()";
 
 // R11: axe-core plus a keyboard-only pass (real key events, no mouse) over the running window.
-const PANES = ['.toolbar', '.side', '.view-toggle', '.hex-legend', 'aside.preview'];
+const PANES = ['.toolbar', '.tree', '.view-toggle', '.hex-legend', 'aside.preview'];
 const PANE_OF = `JSON.stringify(${JSON.stringify(PANES)}.find((s) => document.activeElement?.closest(s)) ?? null)`;
 const DIALOG = "!!document.querySelector('[role=dialog]')";
 
@@ -93,7 +93,7 @@ async function drive(win: BrowserWindow, appData: AppData): Promise<void> {
     const treeBefore = await js(TREE_ROWS);
     const before = await js(MAP_STATE);
     const legend = JSON.parse(await js(LEGEND));
-    await shot('R12b-honeycomb-whole.png');
+    await shot(`${VERSION_LABEL}-honeycomb-whole.png`);
     let probe = await js('window.__hiveMapProbe ? window.__hiveMapProbe() : null');
     let hovered = null;
     let left = null;
@@ -133,7 +133,7 @@ async function drive(win: BrowserWindow, appData: AppData): Promise<void> {
       win.webContents.sendInputEvent({ type: 'mouseMove', x: 4, y: 4 });
       await wait(400);
       left = await js(MAP_STATE);
-      await shot('R12b-honeycomb.png');
+      await shot(`${VERSION_LABEL}-honeycomb-zoomed.png`);
       win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
       win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' });
       await wait(900);

@@ -5,7 +5,9 @@ import type { PreviewData, ProjectRoot } from '../app/types';
 import { Icon } from '../design/icons';
 import { Markdown } from './Markdown';
 import { Redact, useFileState, useSensitive } from './Redact';
-import { lookOf, type Row } from './tree-model';
+import { fillForRel, lookForRel } from '../honey/looks';
+import { TileIcon } from './TileIcon';
+import type { Row } from './tree-model';
 
 const fmtSize = (n: number): string => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`);
 
@@ -42,6 +44,20 @@ export function Preview({ row, project }: { row: Row | null; project: ProjectRoo
     };
   }, [rel, project]);
 
+  // The open file was written: read it again, without blanking what is shown.
+  useEffect(() => {
+    if (!rel || !project) return;
+    let live = true;
+    const off = window.hive.onChange((item) => {
+      if (item.path !== rel || item.kind === 'deleted') return;
+      window.hive.readPreview(project.id, rel).then((d) => live && setData(d)).catch(() => undefined);
+    });
+    return () => {
+      live = false;
+      off();
+    };
+  }, [rel, project]);
+
   const go = useCallback(
     (to: string) => {
       setTrail((t) => (rel ? [...t, rel] : t));
@@ -71,7 +87,6 @@ export function Preview({ row, project }: { row: Row | null; project: ProjectRoo
       </aside>
     );
   }
-  const look = lookOf(row, project?.kind === 'memory');
   const shown = rel ?? row.key;
   const title = rel ? rel.slice(rel.lastIndexOf('/') + 1) : row.node.name;
   const kids = row.node.children?.length ?? 0;
@@ -92,9 +107,7 @@ export function Preview({ row, project }: { row: Row | null; project: ProjectRoo
   return (
     <aside className="preview" aria-label="Preview">
       <header className="preview-head">
-        <span className="preview-icon" style={{ color: look.color }}>
-          <Icon name={look.icon} size={22} />
-        </span>
+        <TileIcon look={lookForRel(shown)} fill={fillForRel(shown)} kind={rel || row.node.kind === 'file' || row.node.kind === 'link' ? 'file' : 'folder'} size={64} />
         <h2 className="preview-title">{title}</h2>
       </header>
 

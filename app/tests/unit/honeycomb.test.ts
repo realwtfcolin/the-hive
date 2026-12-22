@@ -6,11 +6,14 @@ import {
   buildHoneycomb, cellXY, contrast, countMap, depthFill, edgeBetween, HEX_LABEL, HEX_SIZE, legendEntries, luminance,
   growOrder, hexShape, pixelToAxial, projectKey, type HoneyMap,
 } from '../../src/renderer/panes/honeycomb-layout';
+import { evolveHoneycomb } from '../../src/renderer/panes/honeycomb-live';
+import { Activity, FADE_MS } from '../../src/renderer/honey/activity';
+import { cellUnder } from '../../src/renderer/honey/placement';
 import type { TreeNode } from '../../src/renderer/app/types';
 
 // app/tests/unit -> app -> The Hive -> Projects -> Colin's Dome
 const VAULT = path.resolve(__dirname, '..', '..', '..', '..', '..');
-const MAP_SRC = path.resolve(__dirname, '..', '..', 'src', 'renderer', 'panes', 'HoneycombMap.tsx');
+const MAP_SRC = path.resolve(__dirname, '..', '..', 'src', 'renderer', 'honey', 'scene.ts');
 const DIRS: Array<[number, number]> = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]];
 const key = (q: number, r: number): string => `${q},${r}`;
 
@@ -21,6 +24,12 @@ const files = (n: number, prefix = 'n'): TreeNode[] => Array.from({ length: n },
 function addFile(node: TreeNode, rel: string, name: string, here = ''): TreeNode {
   if (here === rel) return { ...node, children: [{ name, kind: 'file' }, ...(node.children ?? [])] };
   return { ...node, children: (node.children ?? []).map((c) => (c.kind === 'folder' ? addFile(c, rel, name, here ? `${here}/${c.name}` : c.name) : c)) };
+}
+
+/** A copy of the tree without the file or folder at `rel`. */
+function drop(node: TreeNode, rel: string, here = ''): TreeNode {
+  const at = (c: TreeNode): string => (here ? `${here}/${c.name}` : c.name);
+  return { ...node, children: (node.children ?? []).filter((c) => at(c) !== rel).map((c) => (c.kind === 'folder' ? drop(c, rel, at(c)) : c)) };
 }
 
 /** Occupied cells form one region: connected, and every empty cell inside the bounding box reaches the outside. */
@@ -80,7 +89,7 @@ describe('merged honeycomb (R12b)', () => {
   it('draws no connector lines: the only line segments are shared hex edges', () => {
     const src = fs.readFileSync(MAP_SRC, 'utf8');
     expect(src).not.toMatch(/linkPairs|\.parent\]/);
-    expect(src.match(/lineTo\(/g)?.length).toBe(2); // one in the hex outline, one in the divider edges
+    expect(src.match(/lineTo\(/g)?.length).toBe(1); // addEdge, from edgeBetween
     for (const [a, b] of vaultMap.dividers) {
       const A = vaultMap.cells[a];
       const B = vaultMap.cells[b];
@@ -135,30 +144,56 @@ describe('merged honeycomb (R12b)', () => {
     dividerCheck(buildHoneycomb(folder('v', [folder('a', files(9)), folder('b', files(4)), ...files(5)])));
   });
 
-  it('lays out the same vault identically, and adding a file moves no other folder', () => {
+  it('lays out the same vault identically', () => {
     const again = buildHoneycomb(vaultTree.root);
     expect(again.cells.map((c) => `${c.rel}@${c.q},${c.r}`)).toEqual(vaultMap.cells.map((c) => `${c.rel}@${c.q},${c.r}`));
-    // A file that makes another folder the biggest of its project may re-arrange that project (V1.0.2), so skip those.
-    const count = (c: HoneyMap['combs'][number]): number => c.cells.length - 1 - c.spare;
-    const top = vaultMap.projects.map((_, p) => Math.max(...vaultMap.combs.filter((c) => c.project === p).map(count)));
-    const roomy = vaultMap.combs
-      .filter((c) => c.spare >= 1 && c.rel && vaultMap.cells[c.cells[0]].kind === 'folder' && count(c) + 1 < top[c.project])
-      .slice(0, 25);
-    expect(roomy.length).toBeGreaterThan(5);
-    for (const c of roomy) {
-      const grown = buildHoneycomb(addFile(vaultTree.root, c.rel, '000 new note.md'));
-      expect(grown.byRel.has(`${c.rel}/000 new note.md`)).toBe(true);
-      const own = vaultMap.combs.indexOf(c);
-      let moved = 0;
-      for (const cell of vaultMap.cells) {
-        if (cell.comb === own) continue;
-        const j = cell.kind === 'spare' ? grown.at.get(key(cell.q, cell.r)) : grown.byRel.get(cell.rel);
-        const g = j != null ? grown.cells[j] : null;
-        if (!g || g.q !== cell.q || g.r !== cell.r || g.rel !== cell.rel) moved++;
+  });
+
+  it('fits live changes into the map: other folders stay, removed files leave no gap, all stays one comb (V1.2.0)', () => {
+    const own = (m: HoneyMap, rel: string) => m.combs.find((c) => c.rel === rel)!.cells.map((i) => m.cells[i]);
+    const others = (m: HoneyMap, rel: string) => m.cells.filter((c) => m.combs[c.comb].rel !== rel).map((c) => `${c.rel}@${c.q},${c.r}`);
+    const folders = vaultMap.combs.filter((c) => c.rel && c.cells.length > 3 && vaultMap.cells[c.cells[0]].kind === 'folder').slice(0, 40);
+    expect(folders.length).toBeGreaterThan(5);
+    let fitted = 0;
+    for (const c of folders) {
+      const rel = `${c.rel}/000 new note.md`;
+      const tree = addFile(vaultTree.root, c.rel, '000 new note.md');
+      const grown = evolveHoneycomb(vaultMap, tree);
+      if (!grown) continue; // boxed in: the app lays the map out afresh
+      fitted++;
+      expect(grown.byRel.has(rel)).toBe(true);
+      expect(others(grown, c.rel)).toEqual(others(vaultMap, c.rel));
+      expect(grown.at.size).toBe(grown.cells.length);
+      expect(regionCheck(grown).connected).toBe(true);
+      const back = evolveHoneycomb(grown, vaultTree.root);
+      if (back) {
+        expect(back.byRel.has(rel)).toBe(false);
+        expect(own(back, c.rel).length).toBe(c.cells.length);
+        expect(regionCheck(back).connected).toBe(true);
       }
-      expect(moved).toBe(0); // only the folder's own section changes
     }
+    expect(fitted).toBeGreaterThan(folders.length / 2);
+
+    const small = buildHoneycomb(folder('v', [folder('a', files(20)), folder('b', files(8))]));
+    const more = evolveHoneycomb(small, folder('v', [folder('a', files(20)), folder('b', files(8)), folder('c', files(2))]))!;
+    expect(own(more, 'c').length).toBe(3); // a new folder docks on
+    expect(regionCheck(more).connected).toBe(true);
+    expect(evolveHoneycomb(more, drop(folder('v', [folder('a', files(20)), folder('b', files(8)), folder('c', files(2))]), 'c'))!.combs.length).toBe(3);
   }, 120000);
+
+  it('lets live writes glow and fade, and a delete light up its folder (V1.2.0)', () => {
+    const m = buildHoneycomb(folder('v', [folder('a', files(3))]));
+    const act = new Activity();
+    expect(act.note({ kind: 'modified', path: 'a/n0.md', source: 'startup' }, 0)).toBe(false); // older changes do not glow
+    act.note({ kind: 'modified', path: 'a/n1.md', source: 'live' }, 0);
+    act.note({ kind: 'deleted', path: 'a/old.md', source: 'live' }, 0);
+    expect(act.spots(m, 10).map((p) => [p.cell.rel, p.gone])).toEqual([['a/n1.md', false], ['a', true]]);
+    const later = act.spots(m, FADE_MS / 2);
+    expect(later.length).toBe(1);
+    expect(later[0].v).toBeLessThan(1);
+    expect(act.spots(m, FADE_MS + 1)).toEqual([]);
+    expect(act.active).toBe(false);
+  });
 
   it('colours each project with its own family, lighter when deeper, and lists every project in the legend', () => {
     const v = folder('v', [
@@ -213,7 +248,7 @@ describe('merged honeycomb (R12b)', () => {
       ...files(3),
     ]));
     const comb = (rel: string): number => m.combs.findIndex((c) => c.rel === rel);
-    const own = m.combs.map((c) => c.cells.length - 1 - c.spare);
+    const own = m.combs.map((c) => c.cells.length - 1);
     const order = growOrder(m.combs.map((c) => c.parent), m.combs.map((c) => projectKey(c.rel)), own, m.combs.map((c) => c.cells.length));
     expect(order.length).toBe(m.combs.length);
 
@@ -265,20 +300,29 @@ describe('merged honeycomb (R12b)', () => {
     }
   }, 60000);
 
-  it('shapes every folder as a hexagon with its own folder hex in the middle', () => {
+  it('packs every folder as a compact hexagon of exactly its own hexes, without spare ones (V1.2.0)', () => {
     for (let n = 1; n <= 200; n++) {
       const shape = hexShape(n);
-      expect(shape.length).toBeGreaterThanOrEqual(Math.max(n, 7));
+      expect(shape.length).toBe(n);
+      expect(new Set(shape.map(([q, r]) => key(q, r))).size).toBe(n);
       expect(shape[0]).toEqual([0, 0]);
-      // Six-sided and filled: exactly the cells inside its own q, r and s limits.
-      const axes = [shape.map((c) => c[0]), shape.map((c) => c[1]), shape.map((c) => -c[0] - c[1])];
-      const [[q0, q1], [r0, r1], [s0, s1]] = axes.map((v) => [Math.min(...v), Math.max(...v)]);
-      let inside = 0;
-      for (let q = q0; q <= q1; q++) for (let r = r0; r <= r1; r++) if (-q - r >= s0 && -q - r <= s1) inside++;
-      expect(inside).toBe(shape.length);
-      const widths = [q1 - q0, r1 - r0, s1 - s0];
-      expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(1); // close to regular
+      // Full rings, and only the last one may have room left.
+      const ring = shape.map(([q, r]) => Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r)));
+      const last = Math.max(...ring);
+      for (let k = 1; k < last; k++) expect(ring.filter((v) => v === k).length).toBe(6 * k);
     }
+    for (const c of vaultMap.combs) expect(c.cells.length).toBe(1 + c.cells.slice(1).filter((i) => vaultMap.cells[i].rel).length);
+    expect(vaultMap.cells.length).toBe(vaultTree.files + vaultTree.folders);
+  });
+
+  it('lets every project touch another one, and the pointer finds every hex (V1.2.0)', () => {
+    const touching = new Set<number>();
+    for (const [a, b] of vaultMap.dividers) {
+      const [p, q] = [vaultMap.cells[a].project, vaultMap.cells[b].project];
+      if (p !== q) touching.add(p).add(q);
+    }
+    vaultMap.projects.forEach((p, i) => p.cells && expect(touching.has(i), p.name).toBe(true));
+    for (const c of vaultMap.cells) expect(cellUnder(vaultMap, ...cellXY(c), 0)).toBe(c);
   });
 
   it('maps a hex centre back to its own cell', () => {

@@ -23,12 +23,12 @@ for (const bg of ['bg', 'bg-1', 'bg-2', 'bg-3', 'bg-hover']) {
   checks.push(['text', bg, 4.5], ['text-2', bg, 4.5]);
 }
 for (const bg of ['bg', 'bg-1', 'bg-2', 'bg-3']) checks.push(['text-3', bg, 4.5]);
-for (const fg of ['amber', 'amber-hot', 'cyan', 'violet', 'magenta', 'lime', 'sky', 'coral', 'mint']) {
+for (const fg of ['amber', 'coral', 'mint', 'y-hive', 'y-network', 'y-clip', 'y-claude', 'y-else']) {
   checks.push([fg, 'bg-1', 4.5], [fg, 'bg-3', 3]);
 }
 checks.push(['bg', 'amber', 4.5], ['line-strong', 'bg-1', 1.5]);
 // Honeycomb labels sit on depth-shaded fills between these two ends (sRGB blend, so every step in between passes too).
-checks.push(['hex-label', 'hex-shallow', 4.5], ['hex-label', 'hex-deep', 4.5]);
+for (const bg of ['hex-shallow', 'hex-deep', 'y-hive', 'y-network', 'y-clip', 'y-claude', 'y-else']) checks.push(['hex-label', bg, 4.5]);
 
 let failed = 0;
 console.log('Token contrast (WCAG 2.x):');
