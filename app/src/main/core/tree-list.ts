@@ -65,6 +65,10 @@ export async function discoverProjects(env: NodeJS.ProcessEnv = process.env): Pr
 /** Lists a folder tree breadth-first with a small concurrency pool. Symlinks are shown, never followed. */
 export async function listTree(rootPath: string): Promise<TreeResult> {
   const t0 = Date.now();
+  // A root that was deleted or locked must say so, not come back as an empty tree.
+  await ro.readdir(rootPath).catch(() => {
+    throw new Error('the folder is missing or cannot be read');
+  });
   const root: TreeNode = { name: path.basename(rootPath) || rootPath, kind: 'folder', children: [] };
   const queue: Array<{ node: TreeNode; abs: string }> = [{ node: root, abs: rootPath }];
   let files = 0;

@@ -52,6 +52,26 @@ export function App() {
     };
   }, [current]);
 
+  // Reload the tree when files or folders are added, removed or renamed on disk. Selection stays.
+  useEffect(() => {
+    if (!current) return;
+    let live = true;
+    const off = window.hive.onTreeChange(() => {
+      window.hive
+        .listTree(current)
+        .then((r) => {
+          if (!live) return;
+          setError(null);
+          setResult((old) => (old && JSON.stringify(old.root) === JSON.stringify(r.root) ? old : r));
+        })
+        .catch((e: unknown) => live && setError(String(e)));
+    });
+    return () => {
+      live = false;
+      off();
+    };
+  }, [current]);
+
   const [searching, setSearching] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   useEffect(() => {

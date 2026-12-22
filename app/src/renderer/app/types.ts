@@ -107,6 +107,7 @@ declare global {
       duplicates: (projectId: string) => Promise<DuplicatePair[]>;
       mapLinks: (projectId: string) => Promise<Array<[string, string]>>;
       onChange: (cb: (item: ChangeItem) => void) => () => void;
+      onTreeChange: (cb: () => void) => () => void;
       openFile: (projectId: string, rel: string, mode: 'open' | 'reveal') => Promise<string>;
     };
   }

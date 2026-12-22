@@ -1,4 +1,7 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import { loadWindowState } from '../../src/main/window-state';
+import { SnapshotStore } from '../../src/main/core/snapshots';
+import { DEFAULTS, loadSettings } from '../../src/renderer/panes/settings-model';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -53,6 +56,33 @@ describe('no network', () => {
   it('index.html has a CSP with connect-src none', () => {
     const html = fs.readFileSync(path.resolve(__dirname, '../../src/renderer/index.html'), 'utf8');
     expect(html).toContain("connect-src 'none'");
+  });
+});
+
+describe('failure injection (R11): own data folder and settings', () => {
+  it('a failed write (stands in for disk full) keeps the old data and leaves no temp file', async () => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-'));
+    const a = new AppData(d);
+    await a.writeAtomic('keep.json', 'old');
+    fs.mkdirSync(path.join(d, 'blocked')); // a folder where the file should go: the rename fails
+    await expect(a.writeAtomic('blocked', 'new')).rejects.toThrow();
+    expect(await a.readText('keep.json')).toBe('old');
+    expect(fs.readdirSync(d).filter((n) => n.includes('.tmp-'))).toEqual([]);
+    fs.rmSync(d, { recursive: true, force: true });
+  });
+  it('half-written files left by a killed app fall back to defaults', async () => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-'));
+    const a = new AppData(d);
+    await a.writeAtomic('window-state.json', '{"bounds":{"x":');
+    await a.writeAtomic('snapshots/index.json', '{"ab');
+    expect(await loadWindowState(a)).toBeNull();
+    expect(await new SnapshotStore(a).totalBytes()).toBe(0);
+    fs.rmSync(d, { recursive: true, force: true });
+  });
+  it('corrupt settings load as the defaults', () => {
+    vi.stubGlobal('localStorage', { getItem: () => '{not json' });
+    expect(loadSettings()).toEqual(DEFAULTS);
+    vi.unstubAllGlobals();
   });
 });
 

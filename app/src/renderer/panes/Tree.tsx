@@ -21,7 +21,7 @@ export function Tree({ root, inMemory, selectedKey, onSelect }: Props) {
   const [viewH, setViewH] = useState(600);
   const box = useRef<HTMLDivElement>(null);
 
-  useEffect(() => setExpanded(expandToDepth(root, 1)), [root]);
+  useEffect(() => setExpanded(expandToDepth(root, 1)), [root.name]); // a reload of the same folder keeps what is open
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;

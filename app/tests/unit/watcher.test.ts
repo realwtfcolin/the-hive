@@ -155,6 +155,34 @@ describe('watcher with fake-claude', () => {
   });
 });
 
+describe('folder structure changes', () => {
+  it('signals a deleted empty folder and reports files of a folder moved away', async () => {
+    const dir = tmp('hive-w-');
+    const dataDir = tmp('hive-d-');
+    const away = tmp('hive-a-');
+    fs.mkdirSync(path.join(dir, 'empty'));
+    fs.mkdirSync(path.join(dir, 'full'));
+    fs.writeFileSync(path.join(dir, 'full', 'a.md'), 'a');
+    const events: ChangeEvent[] = [];
+    let structure = 0;
+    const data = new AppData(dataDir);
+    const w = new FolderWatcher({ root: dir, data, store: new SnapshotStore(data), onEvent: (e) => events.push(e), onStructure: () => structure++ });
+    await w.start();
+    cleanups.push(() => {
+      w.stop();
+      [dir, dataDir, away].forEach((d) => fs.rmSync(d, { recursive: true, force: true }));
+    });
+    const until = async (pred: () => boolean): Promise<void> => {
+      for (let i = 0; i < 200 && !pred(); i++) await new Promise((r) => setTimeout(r, 10));
+      expect(pred()).toBe(true);
+    };
+    fs.rmdirSync(path.join(dir, 'empty'));
+    await until(() => structure > 0);
+    fs.renameSync(path.join(dir, 'full'), path.join(away, 'full'));
+    await until(() => events.some((e) => e.kind === 'deleted' && e.path === 'full/a.md'));
+  });
+});
+
 describe('snapshot store, many writes at once', () => {
   // R4 fix: a burst writes snapshots in parallel. Each put() used to load its own copy of the index (the last one won, entries were lost) and rewrote the index every time.
   it('keeps every snapshot of a parallel burst and saves the index once flushed', async () => {

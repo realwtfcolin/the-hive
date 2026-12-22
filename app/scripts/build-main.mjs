@@ -20,4 +20,5 @@ if (!fs.existsSync(fontDst)) {
 }
 
 await build({ ...common, entryPoints: [path.join(root, 'src/main/index.ts')], outfile: path.join(root, 'dist/main/index.js') });
+await build({ ...common, entryPoints: [path.join(root, 'src/main/health-worker.ts')], outfile: path.join(root, 'dist/main/health-worker.js') });
 await build({ ...common, entryPoints: [path.join(root, 'src/preload/index.ts')], outfile: path.join(root, 'dist/preload/index.js') });

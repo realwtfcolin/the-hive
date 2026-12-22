@@ -1,10 +1,9 @@
-// Honeycomb map layout (R12b, organic since V1.5.64). Pure. ONE merged honeycomb with no connector lines: every
-// folder is a section (its own hex, its files, and a few empty spare cells to grow into). Each section is a round
-// blob of hexes. The root blob sits in the middle; every sub-folder's blob grows straight off its parent's blob
-// (its folder hex touches the parent) in its own wedge of the circle, so the map branches outward like a flower or
-// coral instead of filling a rectangle. Little pockets left between blobs are handed to a neighbouring section as
-// spare cells, so the region stays in one piece with no gaps. [[wikilinked]] notes sit next to each other inside a
-// folder. Adding a file fills a spare cell of its own section, so no other hexagon moves.
+// Honeycomb map layout. Pure. Every folder is a section shaped as a big hexagon built from file hexes: its own folder
+// hex in the middle, its files around it, and a few faint spare cells to complete the outline. The biggest folder of a
+// project is its middle and the folder tree grows outwards from it, then the projects are packed against each other.
+// Keeping each folder hexagonal comes first, so small gaps between sections are allowed. [[wikilinked]] notes sit next
+// to each other in a folder. Adding a file fills a spare cell of its own section, so no other hexagon moves, unless it
+// makes another folder the biggest of its project.
 import type { TreeNode } from '../app/types';
 import { axialToPixel } from '../design/hex';
 
@@ -54,79 +53,35 @@ export interface HoneyMap {
 
 const FORWARD: Array<[number, number]> = [[1, 0], [0, 1], [-1, 1]]; // half the neighbour directions: each pair once
 const DIRS: Array<[number, number]> = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]]; // all six neighbours
-const keyOf = (q: number, r: number): string => `${q},${r}`;
 const hexDist = (a: readonly [number, number], b: readonly [number, number]): number =>
   (Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[0] + a[1] - b[0] - b[1])) / 2;
 
-/** Cells a section of n items reserves: size classes, so one added file usually fits without moving anything. */
-export function capacity(n: number): number {
-  let c = 1;
-  while (c < n) c += Math.max(2, Math.ceil(c * 0.15));
-  return c;
-}
-
 type Cell2 = [number, number];
 
-/** Rough radius (world units) of a round blob of n hexes. */
-const blobRadius = (n: number): number => Math.sqrt((n * 2.598) / Math.PI) * HEX_SIZE;
-
-/** Grow a round blob of n hexes from `seed`, always taking the free neighbouring cell closest to `target`. */
-export function growBlob(occ: ReadonlySet<string>, n: number, seed: Cell2, target: readonly [number, number]): Cell2[] {
-  const out: Cell2[] = [seed];
-  const mine = new Set<string>([keyOf(seed[0], seed[1])]);
-  const frontier = new Map<string, Cell2>();
-  const open = ([q, r]: Cell2): void => {
-    for (const [dq, dr] of DIRS) {
-      const k = keyOf(q + dq, r + dr);
-      if (!occ.has(k) && !mine.has(k)) frontier.set(k, [q + dq, r + dr]);
+/**
+ * The smallest hexagon-shaped patch with at least n cells (never fewer than 7), middle cell first, then outwards.
+ * Between two regular hexagons it grows one side at a time, so it always keeps six straight sides.
+ */
+export function hexShape(n: number): Cell2[] {
+  const lim = [1, 1, 1, 1, 1, 1]; // how far the patch reaches on -q, +q, -r, +r, -s, +s
+  const faces = [1, 3, 5, 0, 2, 4];
+  for (let step = 0; ; step++) {
+    const cells: Cell2[] = [];
+    for (let q = -lim[0]; q <= lim[1]; q++)
+      for (let r = -lim[2]; r <= lim[3]; r++) if (-q - r >= -lim[4] && -q - r <= lim[5]) cells.push([q, r]);
+    if (cells.length >= n) {
+      const mean = cells.reduce((m, c) => [m[0] + c[0] / cells.length, m[1] + c[1] / cells.length], [0, 0]);
+      const mid: Cell2 = [Math.round(mean[0]), Math.round(mean[1])];
+      const angle = (c: Cell2): number => {
+        const [x, y] = axialToPixel(c[0] - mid[0], c[1] - mid[1], 1);
+        return Math.atan2(y, x);
+      };
+      return cells
+        .sort((a, b) => hexDist(a, mid) - hexDist(b, mid) || angle(a) - angle(b))
+        .map(([q, r]) => [q - mid[0], r - mid[1]] as Cell2);
     }
-  };
-  open(seed);
-  while (out.length < n) {
-    let best: Cell2 | null = null;
-    let bk = '';
-    let bd = Infinity;
-    for (const [k, c] of frontier) {
-      const [x, y] = cellXY({ q: c[0], r: c[1] });
-      const d = Math.hypot(x - target[0], y - target[1]);
-      if (d < bd - 1e-9) (best = c, bk = k, bd = d);
-    }
-    if (!best) break;
-    frontier.delete(bk);
-    mine.add(bk);
-    out.push(best);
-    open(best);
+    lim[faces[step % 6]]++;
   }
-  return out;
-}
-
-/** Order a blob as one walk that hugs its edge and spirals in (Warnsdorff), so neighbours in the list are neighbours on the map. */
-export function walkBlob(cells: Cell2[]): Cell2[] {
-  const left = new Map(cells.map((c) => [keyOf(c[0], c[1]), c] as const));
-  const out: Cell2[] = [cells[0]];
-  left.delete(keyOf(cells[0][0], cells[0][1]));
-  while (left.size) {
-    const last = out[out.length - 1];
-    let best: Cell2 | null = null;
-    let fewest = Infinity;
-    for (const [dq, dr] of DIRS) {
-      const c = left.get(keyOf(last[0] + dq, last[1] + dr));
-      if (!c) continue;
-      let free = 0;
-      for (const [a, b] of DIRS) if (left.has(keyOf(c[0] + a, c[1] + b))) free++;
-      if (free < fewest) (fewest = free, best = c);
-    }
-    if (!best) {
-      let bd = Infinity;
-      for (const c of left.values()) {
-        const d = hexDist(last, c);
-        if (d < bd) (bd = d, best = c);
-      }
-    }
-    out.push(best!);
-    left.delete(keyOf(best![0], best![1]));
-  }
-  return out;
 }
 
 // ---- Colour by project ----------------------------------------------------------------------------
@@ -204,8 +159,8 @@ export function buildHoneycomb(root: TreeNode, links: ReadonlyArray<readonly [st
   };
   walk(root, '', 0, -1);
 
-  const caps = secs.map((s) => capacity(1 + s.items.length));
-  const coords = placeSections(secs.map((s) => s.parent), caps);
+  const shapes = secs.map((s) => hexShape(1 + s.items.length));
+  const coords = placeSections(secs.map((s) => s.parent), secs.map((s) => projectKey(s.rel)), secs.map((s) => s.items.length), shapes);
 
   const projects: Project[] = [{ key: '', name: 'Everything else', ...NEUTRAL, files: 0, cells: 0 }];
   const projIdx = new Map<string, number>([['', 0]]);
@@ -230,7 +185,7 @@ export function buildHoneycomb(root: TreeNode, links: ReadonlyArray<readonly [st
   secs.forEach((s, id) => {
     let step = 0;
     const project = projectOf(s.rel);
-    const spare = caps[id] - 1 - s.items.length;
+    const spare = shapes[id].length - 1 - s.items.length;
     const comb: Comb = { rel: s.rel, name: s.node.name, depth: s.depth, parent: s.parent, project, cells: [], spare };
     combs.push(comb);
     const items: Array<Item & { depth: number }> = [
@@ -250,8 +205,6 @@ export function buildHoneycomb(root: TreeNode, links: ReadonlyArray<readonly [st
     projects[project].cells += items.length;
   });
 
-  fillPockets(cells, combs, at, projects);
-
   const dividers: Array<[number, number]> = [];
   cells.forEach((c, i) => {
     for (const [dq, dr] of FORWARD) {
@@ -263,110 +216,191 @@ export function buildHoneycomb(root: TreeNode, links: ReadonlyArray<readonly [st
 }
 
 /**
- * Where every section's cells go: one list of axial cells per section (index = section id, parents come before
- * children). The root blob is in the middle; each child gets a wedge of its parent's angle (bigger sub-trees get
- * more), and its blob grows off the parent's blob towards the middle of that wedge, folder hex first (touching the
- * parent). Placed level by level so a parent's neighbours are never crowded out by its grandchildren.
+ * The order folders are placed in. Every connected piece of a project's tree starts at its centre, the folder with the
+ * most items (ties: shallower, then path order), then walks out to parents and sub-folders, biggest hexagon first.
+ * `toward` is the tree neighbour nearer the centre, which the folder has to touch (-1 = this folder is a centre).
  */
-function placeSections(parent: number[], caps: number[]): Cell2[][] {
-  const n = parent.length;
-  const kids: number[][] = parent.map(() => []);
-  parent.forEach((p, i) => p >= 0 && kids[p].push(i));
-  const weight = [...caps];
-  for (let i = n - 1; i > 0; i--) weight[parent[i]] += weight[i];
-
-  const dir = new Array<number>(n).fill(0);
-  const span = new Array<number>(n).fill(2 * Math.PI);
-  const depth = new Array<number>(n).fill(0);
-  for (let i = 0; i < n; i++) {
-    if (!kids[i].length) continue;
-    const eff = i === 0 ? 2 * Math.PI : Math.min(2 * Math.PI, Math.max(span[i], Math.min(Math.PI * 1.1, 0.7 * kids[i].length)));
-    const total = kids[i].reduce((a, k) => a + Math.sqrt(weight[k]), 0);
-    let a = (i === 0 ? -Math.PI : dir[i] - eff / 2);
-    for (const k of kids[i]) {
-      const share = (eff * Math.sqrt(weight[k])) / total;
-      dir[k] = a + share / 2;
-      span[k] = share;
-      depth[k] = depth[i] + 1;
-      a += share;
+export function growOrder(parent: number[], project: string[], items: number[], size: number[]): Array<{ id: number; toward: number }> {
+  const depth: number[] = [];
+  const near: number[][] = parent.map(() => []);
+  parent.forEach((p, i) => {
+    depth.push(p < 0 ? 0 : depth[p] + 1);
+    if (p >= 0 && project[p] === project[i]) (near[i].push(p), near[p].push(i));
+  });
+  const biggest = (by: number[], a: number, b: number): number => by[b] - by[a] || depth[a] - depth[b] || a - b;
+  const done = new Set<number>();
+  const order: Array<{ id: number; toward: number }> = [];
+  for (const start of [...parent.keys()].sort((a, b) => biggest(items, a, b))) {
+    if (done.has(start)) continue;
+    const open = [{ id: start, toward: -1 }];
+    while (open.length) {
+      open.sort((a, b) => biggest(size, a.id, b.id));
+      const next = open.shift()!;
+      done.add(next.id);
+      order.push(next);
+      for (const id of near[next.id]) if (!done.has(id)) open.push({ id, toward: next.id });
     }
   }
-
-  const coords: Cell2[][] = new Array(n);
-  const occ = new Set<string>();
-  const all: Cell2[] = [];
-  const order = [...Array(n).keys()].sort((a, b) => depth[a] - depth[b] || a - b);
-  for (const id of order) {
-    let seed: Cell2 = [0, 0];
-    let target: [number, number] = [0, 0];
-    if (id > 0) {
-      const mine = coords[parent[id]];
-      const mid = mine.reduce((s, c) => { const [x, y] = cellXY({ q: c[0], r: c[1] }); return [s[0] + x, s[1] + y]; }, [0, 0]);
-      const dist = blobRadius(mine.length) + blobRadius(caps[id]);
-      target = [mid[0] / mine.length + Math.cos(dir[id]) * dist, mid[1] / mine.length + Math.sin(dir[id]) * dist];
-      const roomAround = (q: number, r: number): number => DIRS.reduce((k, [a, b]) => k + (occ.has(keyOf(q + a, r + b)) ? 0 : 1), 0);
-      const nearest = (from: Cell2[], minRoom: number): Cell2 | null => {
-        let best: Cell2 | null = null;
-        let bd = Infinity;
-        for (const [q, r] of from) {
-          for (const [dq, dr] of DIRS) {
-            if (occ.has(keyOf(q + dq, r + dr)) || roomAround(q + dq, r + dr) < minRoom) continue; // never seed in a sealed pocket
-            const [x, y] = cellXY({ q: q + dq, r: r + dr });
-            const d = Math.hypot(x - target[0], y - target[1]);
-            if (d < bd - 1e-9) (bd = d, best = [q + dq, r + dr]);
-          }
-        }
-        return best;
-      };
-      seed = nearest(mine, 3) ?? nearest(all, 3) ?? nearest(mine, 1) ?? nearest(all, 1)!;// a boxed-in parent: join the nearest cell of the map instead
-    }
-    const blob = walkBlob(growBlob(occ, caps[id], seed, target));
-    coords[id] = blob;
-    for (const c of blob) (occ.add(keyOf(c[0], c[1])), all.push(c));
-  }
-  return coords;
+  return order;
 }
 
-/** Empty cells fully enclosed by the map become spare cells of the neighbouring section, so the map has no gaps. */
-function fillPockets(cells: HexCell[], combs: Comb[], at: Map<string, number>, projects: Project[]): void {
-  let q0 = Infinity, q1 = -Infinity, r0 = Infinity, r1 = -Infinity;
-  for (const c of cells) [q0, q1, r0, r1] = [Math.min(q0, c.q), Math.max(q1, c.q), Math.min(r0, c.r), Math.max(r1, c.r)];
-  [q0, q1, r0, r1] = [q0 - 1, q1 + 1, r0 - 1, r1 + 1];
-  const out = new Set<string>([keyOf(q0, r0)]);
-  const todo: Cell2[] = [[q0, r0]];
-  while (todo.length) {
-    const [q, r] = todo.pop()!;
-    for (const [dq, dr] of DIRS) {
-      const [nq, nr] = [q + dq, r + dr];
-      const k = keyOf(nq, nr);
-      if (nq < q0 || nq > q1 || nr < r0 || nr > r1 || out.has(k) || at.has(k)) continue;
-      out.add(k);
-      todo.push([nq, nr]);
+interface Patch {
+  cells: Cell2[];
+  taken: Set<number>;
+}
+const num = (q: number, r: number): number => q * 100_000 + r;
+const shift = (cells: Cell2[], [q, r]: Cell2): Cell2[] => cells.map(([a, b]) => [a + q, b + r] as Cell2);
+const addTo = (p: Patch, cells: Cell2[]): void => cells.forEach((c) => (p.cells.push(c), p.taken.add(num(c[0], c[1]))));
+
+/**
+ * The free spot for `cells` that touches one of `from`: nearest to `target`, with `pull` hexes of distance forgiven per
+ * shared edge and `cost` hexes added. Only spots within `slack` hexes of the nearest one are compared. Null when
+ * nothing fits there.
+ */
+function bestSpot(cells: Cell2[], from: Cell2[], onto: Patch, target: Cell2, pull: number, slack = Infinity, cost?: (at: Cell2) => number): Cell2 | null {
+  const inside = new Set(cells.map(([q, r]) => num(q, r)));
+  const rim = cells.filter(([q, r]) => DIRS.some(([a, b]) => !inside.has(num(q + a, r + b))));
+  // The cell across every outer edge (a cell that faces two edges is in here twice).
+  const outline = rim.flatMap(([q, r]) => DIRS.map(([a, b]) => [q + a, r + b] as Cell2).filter(([a, b]) => !inside.has(num(a, b))));
+  const edges = outline.length;
+  const mean = cells.reduce((m, c) => [m[0] + c[0] / cells.length, m[1] + c[1] / cells.length], [0, 0]);
+  const free = new Map<number, Cell2>();
+  for (const [q, r] of from)
+    for (const [a, b] of DIRS) if (!onto.taken.has(num(q + a, r + b))) free.set(num(q + a, r + b), [q + a, r + b]);
+
+  const tried = new Set<number>();
+  const spots: Array<[number, number, number]> = []; // q, r, distance to the target in hexes
+  for (const [fq, fr] of free.values()) {
+    for (const [oq, or] of rim) {
+      const [q, r] = [fq - oq, fr - or];
+      if (tried.has(num(q, r))) continue;
+      tried.add(num(q, r));
+      const [x, y] = axialToPixel(q + mean[0] - target[0], r + mean[1] - target[1], 1);
+      spots.push([q, r, Math.hypot(x, y)]);
     }
   }
-  let pending: Cell2[] = [];
-  for (let r = r0; r <= r1; r++) for (let q = q0; q <= q1; q++) if (!at.has(keyOf(q, r)) && !out.has(keyOf(q, r))) pending.push([q, r]);
-  while (pending.length) {
-    const left: Cell2[] = [];
-    for (const [q, r] of pending) {
-      const votes = new Map<number, number>();
-      for (const [dq, dr] of DIRS) {
-        const j = at.get(keyOf(q + dq, r + dr));
-        if (j != null) votes.set(cells[j].comb, (votes.get(cells[j].comb) ?? 0) + 1);
+  const fits = (q: number, r: number): boolean => !cells.some(([a, b]) => onto.taken.has(num(q + a, r + b)));
+  let limit = Infinity;
+  if (slack < Infinity) {
+    for (const [q, r, d] of spots) if (d < limit && fits(q, r)) limit = d;
+    limit += slack;
+  }
+  let best: Cell2 | null = null;
+  let bestScore = Infinity;
+  for (const [q, r, d] of spots) {
+    if (d > limit || d - pull * edges >= bestScore || !fits(q, r)) continue; // (cannot win even with every edge shared)
+    let shared = 0;
+    if (pull) for (const [a, b] of outline) if (onto.taken.has(num(q + a, r + b))) shared++;
+    if (d - pull * shared >= bestScore) continue;
+    const score = d - pull * shared + (cost?.([q, r]) ?? 0);
+    if (score < bestScore - 1e-9) (bestScore = score, best = [q, r]);
+  }
+  return best;
+}
+
+/** The cells right around a patch. */
+function ringOf(cells: Cell2[]): Cell2[] {
+  const seen = new Set(cells.map(([q, r]) => num(q, r)));
+  const out: Cell2[] = [];
+  for (const [q, r] of cells) {
+    for (const [a, b] of DIRS) {
+      const c = num(q + a, r + b);
+      if (!seen.has(c)) (seen.add(c), out.push([q + a, r + b]));
+    }
+  }
+  return out;
+}
+
+type Step = ReturnType<typeof growOrder>[number];
+
+/** Ways to weigh a spot: [sparing other folders' slots, slots for its own sub-folders, hexes forgiven per shared edge]. */
+const WEIGHTS = [[2, 1, 0.15], [8, 4, 0.45], [4, 4, 0.15], [1, 1, 0.45]];
+
+/**
+ * Grows one connected piece from its centre (the first step, at 0,0): every folder against its tree neighbour and as
+ * close to the centre as it fits. `score` counts what is wrong with the result: folders that found no spot against
+ * their neighbour, and directions (of 36) in which the centre lies open.
+ */
+function growPiece(steps: Step[], shapes: Cell2[][], [spare, ownRoom, pull]: number[]): { coords: Map<number, Cell2[]>; score: number } {
+  const coords = new Map<number, Cell2[]>();
+  const patch: Patch = { cells: [], taken: new Set() };
+  // Slots: the cells around a folder where the middle of a small (7 cell) neighbour still fits. `need` is how many of them
+  // its tree neighbours that are not placed yet will use: their width, with half as much again to spare.
+  const width = (id: number): number => Math.sqrt(12 * shapes[id].length - 3) / 2;
+  const need = new Map<number, number>(steps.map(({ id }) => [id, 0]));
+  for (const { id, toward } of steps) if (toward >= 0) need.set(toward, need.get(toward)! + width(id));
+  const wide = new Map(steps.map(({ id }) => [id, [...shapes[id], ...ringOf(shapes[id])]])); // a slot in here is lost when the folder is placed
+  const slotRing = new Map([...wide].map(([id, cells]) => [id, ringOf(cells)]));
+  const slots = (id: number, at: Cell2): Cell2[] =>
+    shift(slotRing.get(id)!, at).filter(([q, r]) => !patch.taken.has(num(q, r)) && !DIRS.some(([a, b]) => patch.taken.has(num(q + a, r + b))));
+
+  let apart = 0;
+  for (const { id, toward } of steps) {
+    let spot: Cell2 = [0, 0];
+    if (toward >= 0) {
+      need.set(toward, need.get(toward)! - width(id));
+      const scarce = new Map<number, number>(); // slots of folders that are short of them
+      for (const [i, cells] of coords) {
+        const open = need.get(i)! > 1 ? slots(i, cells[0]) : [];
+        if (open.length < need.get(i)!) for (const [q, r] of open) scarce.set(num(q, r), (scarce.get(num(q, r)) ?? 0) + 1);
       }
-      let owner = -1;
-      for (const [c, v] of votes) if (owner < 0 || v > votes.get(owner)! || (v === votes.get(owner) && c < owner)) owner = c;
-      if (owner < 0) { left.push([q, r]); continue; }
-      const comb = combs[owner];
-      const ci = cells.length;
-      cells.push({ q, r, rel: `${comb.rel}#spare${comb.cells.length}`, name: '', kind: 'spare', depth: comb.depth + 1, comb: owner, project: comb.project });
-      comb.cells.push(ci);
-      at.set(keyOf(q, r), ci);
-      projects[comb.project].cells++;
+      const cost = ([q, r]: Cell2): number =>
+        spare * wide.get(id)!.reduce((sum, [a, b]) => sum + (scarce.get(num(q + a, r + b)) ?? 0), 0) +
+        (need.get(id) ? ownRoom * Math.max(0, need.get(id)! - slots(id, [q, r]).length) : 0);
+      const beside = bestSpot(shapes[id], coords.get(toward)!, patch, [0, 0], pull, Infinity, cost);
+      if (!beside) apart++;
+      // Walled in: the free spot closest to its tree neighbour.
+      spot = beside ?? bestSpot(shapes[id], patch.cells, patch, coords.get(toward)![0], 0, Infinity, cost)!;
     }
-    if (left.length === pending.length) break;
-    pending = left;
+    coords.set(id, shift(shapes[id], spot));
+    addTo(patch, coords.get(id)!);
   }
+
+  const covered = new Set<number>();
+  for (const [q, r] of patch.cells.slice(shapes[steps[0].id].length)) {
+    const [x, y] = axialToPixel(q, r, 1);
+    const half = Math.asin(Math.min(1, 0.87 / Math.hypot(x, y)));
+    for (const a of [-half, 0, half]) covered.add((Math.floor(((Math.atan2(y, x) + a) * 18) / Math.PI) + 72) % 36);
+  }
+  return { coords, score: 2 * apart + 36 - covered.size };
+}
+
+/**
+ * Where every section's cells go: one list of axial cells per section (index = section id). Each project is grown on its
+ * own from its biggest folder outwards (see growOrder and growPiece), with the weights that suit it best. The finished
+ * projects are then packed against each other: loose folders first, then the biggest.
+ */
+function placeSections(parent: number[], project: string[], items: number[], shapes: Cell2[][]): Cell2[][] {
+  const size = new Map<string, number>();
+  project.forEach((p, i) => size.set(p, (size.get(p) ?? 0) + shapes[i].length));
+  const rank = [...size.keys()].sort((a, b) => Number(b === '') - Number(a === '') || size.get(b)! - size.get(a)! || a.localeCompare(b));
+
+  const coords: Cell2[][] = new Array(shapes.length);
+  const pieces = new Map<string, number[][]>(rank.map((p) => [p, []]));
+  const order = growOrder(parent, project, items, shapes.map((s) => s.length));
+  for (let from = 0, to = 1; from < order.length; from = to++) {
+    while (to < order.length && order[to].toward >= 0) to++; // one connected piece: a centre and what follows from it
+    const steps = order.slice(from, to);
+    let best = growPiece(steps, shapes, WEIGHTS[0]);
+    for (const w of WEIGHTS.slice(1)) {
+      const other = best.score ? growPiece(steps, shapes, w) : best;
+      if (other.score < best.score) best = other;
+    }
+    for (const [id, cells] of best.coords) coords[id] = cells;
+    pieces.get(project[steps[0].id])!.push(steps.map((s) => s.id));
+  }
+
+  const dock = (list: number[], onto: Patch): void => {
+    const spot = onto.cells.length ? bestSpot(list.flatMap((id) => coords[id]), onto.cells, onto, [0, 0], 0.2, 3)! : ([0, 0] as Cell2);
+    for (const id of list) addTo(onto, (coords[id] = shift(coords[id], spot)));
+  };
+  const map: Patch = { cells: [], taken: new Set() };
+  for (const p of rank) {
+    const group: Patch = { cells: [], taken: new Set() };
+    for (const list of pieces.get(p)!) dock(list, group);
+    dock(pieces.get(p)!.flat(), map);
+  }
+  return coords;
 }
 
 /** Counts for the "everything is on the map" check (spare cells are not counted). */

@@ -9,7 +9,7 @@ import { VERSION_LABEL } from './core/versions';
 import { blocked } from './core/net-guard';
 import { discoverProjects, listTree, type ProjectRoot } from './core/tree-list';
 
-export function registerIpc(appData: AppData): void {
+export function registerIpc(appData: AppData, onChange: () => void = () => undefined): void {
   ipcMain.handle('app:info', () => ({
     version: VERSION_LABEL,
     electron: process.versions.electron,
@@ -39,7 +39,10 @@ export function registerIpc(appData: AppData): void {
   // Changes (R9): the hub watches one project at a time and pushes events to the window that asked.
   let target: Electron.WebContents | null = null;
   const hub = new ChangeHub(appData, (item) => {
+    onChange();
     if (target && !target.isDestroyed()) target.send('changes:event', item);
+  }, () => {
+    if (target && !target.isDestroyed()) target.send('tree:changed');
   });
   ipcMain.handle('changes:start', (e, projectId: unknown) => {
     target = e.sender;

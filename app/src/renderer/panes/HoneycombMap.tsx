@@ -1,7 +1,7 @@
 // Honeycomb map (R12b): canvas view of the whole vault as ONE merged honeycomb. No connector lines: each folder is a
 // section, with a thick divider on the hex edges where two folders meet. Colour = project, lighter = deeper.
 // Hover highlights a section, click selects it (zoom + preview); a legend in the corner highlights a project.
-// Draws only what is on screen; labels only at readable zoom.
+// Draws only what is on screen; each folder's name sits in the middle of its hexagon.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { TreeNode } from '../app/types';
 import { hexPoints } from '../design/hex';
@@ -17,7 +17,7 @@ interface Props {
 }
 
 const LABEL_MIN = 20; // hex screen radius (px) from which every hex is labelled
-const SECTION_LABEL_MIN = 5; // from here up to LABEL_MIN, each section shows its folder name
+const NAME_MIN_WIDTH = 30; // below LABEL_MIN, a section at least this wide on screen (px) shows its name in the middle
 const TWEEN_MS = 280;
 const DIM = 0.42; // opacity of hexes outside the highlighted section or project
 
@@ -121,7 +121,7 @@ export function HoneycombMap({ root, links, selectedRel, onOpen }: Props) {
       if (!onScreen(wx, wy)) continue;
       const [sx, sy] = toScreen(wx, wy);
       const spare = cell.kind === 'spare';
-      ctx.globalAlpha = (spare ? 0.5 : 1) * (focus && !on ? DIM : 1);
+      ctx.globalAlpha = (spare ? 0.72 : 1) * (focus && !on ? DIM : 1);
       ctx.fillStyle = spare ? m.projects[cell.project].shallow : fillOf(cell);
       if (hr < 1.5) {
         ctx.fillRect(sx - 1, sy - 1, 2, 2);
@@ -192,18 +192,23 @@ export function HoneycombMap({ root, links, selectedRel, onOpen }: Props) {
         }
         ctx.fillText(label, sx, sy);
       }
-    } else if (rs >= SECTION_LABEL_MIN) {
-      // One label per section, only where it fits inside the section.
-      ctx.font = '600 11px Inter, system-ui, sans-serif';
+    } else {
+      // The folder's name in the middle of its big hexagon, sized and trimmed to fit inside it.
       ctx.lineWidth = 3;
       ctx.strokeStyle = 'rgba(8, 7, 12, 0.85)';
       ctx.fillStyle = '#ffffff';
       m.combs.forEach((c, i) => {
         const b = g[i];
         if (!b || b.x1 < vx0 || b.x0 > vx1 || b.y1 < vy0 || b.y0 > vy1) return;
-        const label = c.name || 'vault';
-        if (ctx.measureText(label).width > (b.x1 - b.x0) * k || (b.y1 - b.y0) * k < 14) return;
-        const [sx, sy] = toScreen(b.cx, b.cy);
+        const wide = (b.x1 - b.x0) * k;
+        if (wide < NAME_MIN_WIDTH) return;
+        ctx.font = `700 ${Math.round(Math.min(16, Math.max(9, wide * 0.13)))}px Inter, system-ui, sans-serif`;
+        let label = c.name || 'vault';
+        if (ctx.measureText(label).width > wide * 0.9) {
+          while (label.length > 3 && ctx.measureText(`${label}…`).width > wide * 0.9) label = label.slice(0, -1);
+          label = `${label}…`;
+        }
+        const [sx, sy] = toScreen(...cellXY(m.cells[c.cells[0]]));
         ctx.strokeText(label, sx, sy);
         ctx.fillText(label, sx, sy);
       });

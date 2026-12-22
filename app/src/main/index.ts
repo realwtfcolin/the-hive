@@ -1,6 +1,7 @@
 import { app, BrowserWindow } from 'electron';
 import { AppData } from './core/appdata';
 import { startDashboardBridge } from './dashboard-bridge';
+import { startHealthMonitor } from './health-monitor';
 import { registerIpc } from './ipc';
 import { runSmoke } from './smoke';
 import { createMainWindow, installNetworkBlock } from './window';
@@ -23,9 +24,13 @@ app.whenReady().then(async () => {
   if (!gotLock) return;
   await appData.ensure();
   installNetworkBlock();
-  registerIpc(appData);
-  if (process.env.THE_HIVE_SMOKE !== '1') {
-    const bridge = startDashboardBridge(appData);
+  const bridge = process.env.THE_HIVE_SMOKE !== '1' ? startDashboardBridge(appData) : null;
+  const health = bridge ? startHealthMonitor((h) => bridge.setHealth(h)) : null;
+  registerIpc(appData, () => {
+    bridge?.noteChange();
+    health?.changed();
+  });
+  if (bridge) {
     app.once('before-quit', () => void bridge.stop());
   }
   const win = createMainWindow(await loadWindowState(appData));

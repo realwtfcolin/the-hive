@@ -34,3 +34,27 @@ One line per finished run: date | version | result | role | model | effort | min
 - 2026-12-20 22:45 | V0.5.0 R1 | WARN | Builder | sonnet | medium | 2 | $0.98 | 2 | Finished 1 round(s). CURRENT ROUND is now: V0.8.0.
 - 2026-12-20 22:47 | V0.8.0 R1 | WARN | Builder | sonnet | medium | 1 | $0.39 | 2 | Stopped: needs you. Finished with 1 item parked. CURRENT ROUND is none: nothing to build.
 - 2026-12-21 14:26 | V1.0.1 R1 | WARN | Builder | sonnet | medium | 3 | $0.63 | 4 | Finished. 1 round or step failed and went to the Debugger (1 item parked); nothing is run again on its own. CURRENT ROUND is none: nothing to build.
+- 2026-12-21 15:02 | V1.0.1 | OK | Colin | n/a | n/a | 0 | n/a | 0 | Blocker Allowed Bash(npm --prefix app run build), Bash(npm --prefix app test), Bash(npm --prefix app run smoke) and re-queued V1.0.1: A permission is needed in V1.0.1
+- 2026-12-21 21:02 Allow ran: npm --prefix app run build then npm --prefix app test then npm --prefix app run smoke (started)
+- 2026-12-21 21:02 Allow ran: npm --prefix app run build then npm --prefix app test then npm --prefix app run smoke (failed)
+- 2026-12-21 15:03 | V1.0.1 R1 | WARN | Builder | sonnet | medium | 1 | $0.20 | 2 | Finished with 1 item parked; the Debugger has it. CURRENT ROUND is none: nothing to build.
+- 2026-12-21 15:06 | V1.0.1 | OK | Colin | n/a | n/a | 0 | n/a | 0 | Blocker Allowed Bash(npm --prefix app run smoke) and re-queued V1.0.1: A permission is needed in V1.0.1
+- 2026-12-21 21:06 Allow ran: npm --prefix app run smoke (started)
+- 2026-12-21 21:06 Allow ran: npm --prefix app run smoke (done)
+- 2026-12-21 15:06 | V1.0.1 R1 | WARN | Builder | sonnet | medium | 1 | $0.21 | 0 | Finished with 1 item parked; the Debugger has it. CURRENT ROUND is none: nothing to build.
+- 2026-12-21 15:13 | V0.14.0 R1 | WARN | Builder | sonnet | medium | 1 | $0.49 | 3 | Finished. 1 round or step failed and went to the Debugger (2 items parked); nothing is run again on its own. Finished 1 round(s). CURRENT ROUND is now: none.
+- 2026-12-21 15:15 | V0.2.0 | OK | Colin | n/a | n/a | 0 | n/a | 0 | Blocker Marked done V0.2.0-1: Parked item needs you (V0.2.0)
+- 2026-12-21 15:15 | V0.11.0 | OK | Colin | n/a | n/a | 0 | n/a | 0 | Blocker Marked done V0.11.0-1: Parked item needs you (V0.11.0)
+- 2026-12-21 16:17 | V0.14.0 R1 | WARN | Builder | sonnet | medium | 1 | $0.59 | 1 | Finished. 1 round or step failed and went to the Debugger (2 items parked); nothing is run again on its own. Finished 1 round(s). CURRENT ROUND is now: none.
+- 2026-12-21 16:18 | V0.2.0 | OK | Colin | n/a | n/a | 0 | n/a | 0 | Blocker Removed V0.2.0-1: Parked item needs you (V0.2.0)
+- 2026-12-21 16:36 | V0.14.0 R1 | WARN | Builder | sonnet | medium | 1 | $0.20 | 0 | Finished with 1 item parked; the Debugger has it. CURRENT ROUND is none: nothing to build.
+- 2026-12-21 16:44 | V0.6.0 R1 | WARN | Builder | sonnet | medium | 1 | $0.74 | 2 | Finished 1 round(s). CURRENT ROUND is now: V0.8.0.
+- 2026-12-21 16:45 | V0.8.0 R1 | OK | Builder | sonnet | medium | 1 | $0.38 | 2 | Finished 1 round(s). CURRENT ROUND is now: V0.11.0.
+- 2026-12-21 16:46 | V0.11.0 R1 | WARN | Builder | sonnet | medium | 1 | $0.23 | 2 | Finished with 1 item parked; the Debugger has it. CURRENT ROUND is none: nothing to build.
+- 2026-12-21 16:48 | V0.11.0 | OK | Colin | n/a | n/a | 0 | n/a | 0 | Blocker Re-queued V0.11.0 (V0.11.0-1): Parked item needs you (V0.11.0)
+- 2026-12-21 16:49 | V0.12.2 R3 | WARN | Builder | sonnet | medium | 1 | $0.23 | 2 | Finished with 1 item parked; the Debugger has it. CURRENT ROUND is none: nothing to build.
+- 2026-12-21 19:26 | V0.12.2 | OK | Colin | n/a | n/a | 0 | n/a | 0 | Blocker Sent to the Debugger: A permission is needed in V0.12.2
+- 2026-12-21 19:27 | V0.12.2 | OK | Colin | n/a | n/a | 0 | n/a | 0 | Blocker Sent to the Debugger: A permission is needed in V0.12.2
+- 2026-12-22 01:38 | V1.0.2 R1 | WARN | Builder | sonnet | medium | 13 | $4.38 | 3 | Finished 1 round(s). CURRENT ROUND is now: none.
+- 2026-12-22 07:58 Install button: npm --prefix app install --save-dev --ignore-scripts axe-core@4.14.1 (done)
+- 2026-12-22 02:03 | V1.0.3 R2 | WARN | Builder | sonnet | medium | 3 | $0.96 | 8 | Finished 1 round(s). CURRENT ROUND is now: none.

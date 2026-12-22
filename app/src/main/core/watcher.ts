@@ -28,6 +28,8 @@ export interface WatcherOptions {
   data: AppData;
   store: SnapshotStore;
   onEvent: (e: ChangeEvent) => void;
+  /** Something was added, removed or renamed (folders too, even empty ones): the tree is stale. */
+  onStructure?: () => void;
   debounceMs?: number;
   stableMs?: number;
   rescanMs?: number;
@@ -73,6 +75,7 @@ async function walk(root: string, dirAbs: string, out: Map<string, { size: numbe
 export class FolderWatcher {
   private known: Baseline = {};
   private pending = new Set<string>();
+  private moved = false;
   private timer: NodeJS.Timeout | null = null;
   private rescanTimer: NodeJS.Timeout | null = null;
   private watcher: FSWatcher | null = null;
@@ -94,7 +97,8 @@ export class FolderWatcher {
     this.known = baseline ?? {};
     const startup = await this.enqueue(async () => this.compare('startup', !baseline));
     try {
-      this.watcher = rofs.watch(this.o.root, { recursive: true }, (_ev, name) => {
+      this.watcher = rofs.watch(this.o.root, { recursive: true }, (ev, name) => {
+        if (ev === 'rename' && !(name && String(name).split(/[\\/]/).some((p) => SKIP_DIRS.has(p)))) this.moved = true;
         if (name) this.pending.add(path.join(this.o.root, String(name)));
         else this.pending.add(this.o.root);
         this.schedule();
@@ -134,7 +138,12 @@ export class FolderWatcher {
     this.timer = setTimeout(() => {
       const batch = [...this.pending];
       this.pending.clear();
-      void this.enqueue(() => this.live(batch));
+      const moved = this.moved;
+      this.moved = false;
+      void this.enqueue(async () => {
+        await this.live(batch);
+        if (moved && !this.stopped) this.o.onStructure?.();
+      });
     }, this.debounceMs);
   }
 
@@ -143,10 +152,11 @@ export class FolderWatcher {
     const rels = new Set<string>();
     // R4 fix: the paths of a burst are looked at 64 at a time, not one stat after another (500 files = 500 awaited stats in a row before the first file was read)
     const kinds = new Map<string, boolean>();
+    const gone = new Set<string>();
     const todo = abs.filter((a) => !toRel(this.o.root, a).split('/').some((p) => SKIP_DIRS.has(p)));
     for (let i = 0; i < todo.length; i += 64) {
       await Promise.all(todo.slice(i, i + 64).map(async (a) => {
-        try { kinds.set(a, (await rofs.stat(a)).isDirectory()); } catch { kinds.set(a, false); /* gone */ }
+        try { kinds.set(a, (await rofs.stat(a)).isDirectory()); } catch { gone.add(a); }
       }));
     }
     for (const a of abs) {
@@ -159,7 +169,11 @@ export class FolderWatcher {
         found.forEach((_v, k) => rels.add(k));
         const prefix = rel ? rel + '/' : '';
         Object.keys(this.known).forEach((k) => k.startsWith(prefix) && rels.add(k));
-      } else rels.add(rel);
+      } else {
+        rels.add(rel);
+        // A folder that was moved away or deleted reports only itself: check every file known under it.
+        if (gone.has(a)) Object.keys(this.known).forEach((k) => k.startsWith(rel + '/') && rels.add(k));
+      }
     }
     await this.process(rels, 'live', false);
   }
@@ -272,7 +286,10 @@ export class FolderWatcher {
     touched.forEach((rec, rel) => (this.known[rel] = rec));
     await this.o.store.flush();   // the index is on disk before the baseline says these files are known
     if (events.length || touched.size) await saveBaseline(this.o.data, this.o.root, this.known);
-    if (!silent && !this.stopped) events.forEach((e) => this.o.onEvent(e));
+    if (!silent && !this.stopped) {
+      events.forEach((e) => this.o.onEvent(e));
+      if (source !== 'live' && events.some((e) => e.kind !== 'modified')) this.o.onStructure?.();
+    }
     return silent ? [] : events;
   }
 }

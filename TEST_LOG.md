@@ -10,6 +10,13 @@ Part of [[The Hive]]
 
 What was tested and the real results.
 
+## V1.0.2 Biggest folder in the middle, 2026-12-22
+- `npm --prefix app run build` PASS (CONTRAST OK 36 pairs); `npm --prefix app test` 10 files, 68 pass, 0 fail; `npm --prefix app run smoke` SMOKE OK 12/12 (945 files, 125 folders). Screenshots `R12b-honeycomb-whole.png` and `R12b-honeycomb.png` updated.
+- New test (fixture: Alpha's biggest folder is a sub-folder with a big folder two levels down; Beta's is its top folder): the biggest folder is placed first and is closed in all around (only seams under 20 degrees, narrower than the smallest folder), every folder touches its tree neighbour, and the big deep folder hangs off its own parent.
+- Changed test: "adding a file moves no other folder" skips files that would make another folder the biggest of its project (expected to re-arrange).
+- One smoke run failed first (click landed on another section): it ran at the same time as the tests, so the "Changed" strip loaded between hover and click and pushed the map down. Run alone it passes; run smoke by itself.
+- Real vault, single-weight trials: 21 to 26 of 125 folders could not touch their tree neighbour (mostly hubs with more sub-folders than fit). The final version picks the best of four weightings per project; its exact count was not measured.
+
 ## R16 (V1.0.1), 2026-12-21
 - Build PASS (CONTRAST OK 36 pairs). First test run: honeycomb suite crashed (`placeSections` seeded a blob in a sealed pocket, so it got fewer cells than needed). Fix in `honeycomb-layout.ts`: the seed cell must have free neighbours (`roomAround`, prefers 3, falls back to 1). Tests then 65/65 pass (secrets test included).
 - Smoke FAILED, not retried: `EPERM rename` in the temp snapshots folder (`changes:start`) plus Electron cache "Access is denied"; no result line. Screenshot `R16-honeycomb-whole.png` not made. The smoke ran on the dist built before the layout fix.
@@ -23,6 +30,7 @@ What was tested and the real results.
 ## R2 (V0.2.0), 2026-12-20
 - Added `core/sources.ts` (discover and classify memory folders, CLAUDE.md, settings, skills, agents, plugins, vault) and `core/scanner.ts` (streaming batches, node_modules/.git collapsed with a count, symlinks not followed) and `tests/unit/scanner.test.ts`.
 - `npm --prefix app run build` PASS. `npm --prefix app test`: 5 new scanner tests PASS (classification, collapse, 5,000-file fixture first batch < 2 s with file and folder counts equal to the fixture, 20,000-file fixture completes, discovery runs). 4 older failures unchanged (1 sensitive, 3 watcher).
+- 2026-12-21 re-run: build PASS; `npm --prefix app test` 10 files, 65/65 PASS (older failures now fixed); smoke: real vault scanned (967 files, 129 folders, 34 ms, tree shown) but 3 R12 click/selection/side-panel checks FAIL (not R2).
 - Not met: UI freeze check on the 20,000 fixture (no e2e run), real-data smoke on the 3 memory folders, and the OS-mtime read-only comparison (not run here).
 
 ## R3 (V0.3.0), 2026-12-20
@@ -55,6 +63,7 @@ What was tested and the real results.
 - Wrote `panes/sensitive.ts` (pattern detector, mask, sensitive file names), `panes/Redact.tsx` (provider, `Redact` component, per-file modes persisted in localStorage, session-only reveal-all), wired into `Markdown.tsx`, `Preview.tsx` (raw view, frontmatter chips, "Blur file" toggle), `Toolbar.tsx` ("Secrets hidden/shown" reveal-all), `App.tsx`, `shell.css`; `tests/unit/sensitive.test.ts` (known-secret fixture checked in rendered HTML text, plus a false-positive count over the project's own notes). External link hover address removed (a URL can hold a token).
 - `npm --prefix app run build`: PASS (typecheck, main, UI, contrast).
 - Re-run 2026-12-20 22:47: `npm --prefix app test`: 63 pass, 1 FAIL. `sensitive.test.ts` "finds every known secret": `S3cr3tDbPassw0rd` is not detected (6 other sensitive tests pass). R8 NOT MET until the detector in `panes/sensitive.ts` catches that fixture (a password-like value with mixed letters/digits). Code not changed this run.
+- Re-run 2026-12-21 16:45: `npm --prefix app run build` PASS (CONTRAST OK 36 pairs); `npm --prefix app test`: 10 files, 65 pass, 0 fail. `sensitive.test.ts` now passes (secrets fixture detected). R8 MET.
 - **NOT DONE:** graph labels, search results, diffs and snapshots do not exist yet (R6, R9, R10); they must use `<Redact>` when built. No screenshots.
 
 ## R10 (V0.10.0), 2026-12-20: PASS (search)
@@ -94,3 +103,19 @@ What was tested and the real results.
 
 ## Secrets detector fix (2026-12-21, Assistant)
 - Cause of the last failing test: the URL-password rule in `panes/sensitive.ts` consumed the trailing "@", so the blurred span was shifted one character and missed the first letter of `S3cr3tDbPassw0rd`. Fix: lookahead `(?=@)`. Checked outside the app (the detector alone, the test fixture): all 9 known secrets found, ordinary text untouched. NOT run here: `npm --prefix app test` and `npm --prefix app run build` (no shell on the PC in this session). Run both; expect 0 failures; the honeycomb tests also cover the new organic layout.
+
+## R11 finished (V1.0.3), 2026-12-22
+- `npm --prefix app run build`: PASS (typecheck, bundles, CONTRAST OK 36 pairs).
+- `npm --prefix app test`: 10 files, 73 pass, 0 fail. Failure injection added: deleted watched folder, locked file (simulated EBUSY), failed own-data write (stands in for disk full), half-written state files left by a killed app, corrupt settings. First run had 1 failure in a new test (a folder does not behave like a locked file on Windows); the test was corrected.
+- `npm --prefix app run smoke`: SMOKE OK, 16/16. New: `axe-core` finds no serious or critical violations (main view with a note open, and Settings open); real Tab presses reach toolbar, tree, view toggle, legend and preview; arrow keys move the tree selection; Settings opens with Enter and closes with Escape.
+- Fixed: a deleted or unreadable watched folder came back as an empty tree; it now shows "Could not read this folder".
+- Not covered: the second-launch single-instance lock (smoke mode skips the lock); a folder deleted while the app is open does not reload the tree. The map canvas itself has no keyboard control (the tree opens the same notes).
+
+## V1.0.4 folder reload and R13 dashboard tile, 2026-12-22
+- The file tree and map now reload when files or folders are added, removed or renamed (also an empty folder); a folder moved away reports its files as deleted. New watcher test failed first, then passed. `npm --prefix app test` 74/74, build PASS, smoke OK. Not covered: no UI check of the reload itself.
+- Network Dashboard tile on The Hive's card (`src/main-hive.js`, `HiveTile.tsx`): running state, last change (now written by The Hive), health, Launch/Show button. Dashboard check OK (189 files), UI build OK, heartbeat logic checked by script.
+- NOT MET: tile screenshot (UI smoke skipped, a run was in progress), launch button not clicked (The Hive was already open), memory health shows "not measured" (The Hive never calculates it).
+
+## V1.0.5 memory health, 2026-12-22
+- `status.json` now carries health: notes only, `_to_delete` and sensitive files left out; 3 s after start, then after changes at most once a minute, in a worker thread. Real vault: 4 orphans, 0 duplicate pairs, 15 warnings, about 1.2 s.
+- `npm --prefix app test` 76/76 (3 runs), build PASS, smoke OK. The 500-file burst test failed in 4 earlier runs (1.7-1.8 s against a 1 s limit) while the PC was busy, then passed.

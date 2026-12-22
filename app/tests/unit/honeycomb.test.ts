@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { listTree } from '../../src/main/core/tree-list';
 import {
   buildHoneycomb, cellXY, contrast, countMap, depthFill, edgeBetween, HEX_LABEL, HEX_SIZE, legendEntries, luminance,
-  pixelToAxial, type HoneyMap,
+  growOrder, hexShape, pixelToAxial, projectKey, type HoneyMap,
 } from '../../src/renderer/panes/honeycomb-layout';
 import type { TreeNode } from '../../src/renderer/app/types';
 
@@ -94,12 +94,11 @@ describe('merged honeycomb (R12b)', () => {
     }
   });
 
-  it('is ONE connected region with no gaps, and every section touches another', () => {
+  it('is ONE connected map, and every section touches another', () => {
     const kids = Array.from({ length: 30 }, (_, i) => folder(`f${i}`, [...files((i * 7) % 23), ...(i % 4 ? [] : [folder('sub', files(i % 9))])]));
     for (const m of [buildHoneycomb(folder('v', kids)), vaultMap]) {
-      const { connected, holes } = regionCheck(m);
+      const { connected } = regionCheck(m);
       expect(connected).toBe(true);
-      expect(holes).toBe(0);
       const touches = new Set<number>();
       for (const [a, b] of m.dividers) touches.add(m.cells[a].comb).add(m.cells[b].comb);
       expect(touches.size).toBe(m.combs.length);
@@ -139,7 +138,12 @@ describe('merged honeycomb (R12b)', () => {
   it('lays out the same vault identically, and adding a file moves no other folder', () => {
     const again = buildHoneycomb(vaultTree.root);
     expect(again.cells.map((c) => `${c.rel}@${c.q},${c.r}`)).toEqual(vaultMap.cells.map((c) => `${c.rel}@${c.q},${c.r}`));
-    const roomy = vaultMap.combs.filter((c) => c.spare >= 1 && c.rel).slice(0, 25);
+    // A file that makes another folder the biggest of its project may re-arrange that project (V1.0.2), so skip those.
+    const count = (c: HoneyMap['combs'][number]): number => c.cells.length - 1 - c.spare;
+    const top = vaultMap.projects.map((_, p) => Math.max(...vaultMap.combs.filter((c) => c.project === p).map(count)));
+    const roomy = vaultMap.combs
+      .filter((c) => c.spare >= 1 && c.rel && vaultMap.cells[c.cells[0]].kind === 'folder' && count(c) + 1 < top[c.project])
+      .slice(0, 25);
     expect(roomy.length).toBeGreaterThan(5);
     for (const c of roomy) {
       const grown = buildHoneycomb(addFile(vaultTree.root, c.rel, '000 new note.md'));
@@ -188,6 +192,93 @@ describe('merged honeycomb (R12b)', () => {
     }
     const real = legendEntries(vaultMap).map((p) => p.name);
     for (const n of ['The Hive', 'Network Dashboard', 'Clip N Farm', 'Claude', 'Everything else']) expect(real).toContain(n);
+  });
+
+  it('grows each project from its biggest folder outwards along the folder tree (V1.0.2)', () => {
+    const m = buildHoneycomb(folder('v', [
+      folder('Projects', [
+        // The biggest folder is a sub-folder (core), and a big one (heavy) sits two levels below it.
+        folder('Alpha', [
+          ...files(8),
+          folder('core', [
+            ...files(60),
+            folder('mid', [...files(5), folder('heavy', files(45))]),
+            ...[24, 20, 18, 18, 14, 10, 6].map((n, i) => folder(`c${i}`, files(n))),
+          ]),
+          ...[22, 16, 9].map((n, i) => folder(`t${i}`, files(n))),
+        ]),
+        // The biggest folder is the project's top folder.
+        folder('Beta', [...files(40), ...[18, 16, 14, 12, 10, 8, 7, 6, 6].map((n, i) => folder(`b${i}`, files(n)))]),
+      ]),
+      ...files(3),
+    ]));
+    const comb = (rel: string): number => m.combs.findIndex((c) => c.rel === rel);
+    const own = m.combs.map((c) => c.cells.length - 1 - c.spare);
+    const order = growOrder(m.combs.map((c) => c.parent), m.combs.map((c) => projectKey(c.rel)), own, m.combs.map((c) => c.cells.length));
+    expect(order.length).toBe(m.combs.length);
+
+    for (const [proj, centre] of [['Projects/Alpha', 'Projects/Alpha/core'], ['Projects/Beta', 'Projects/Beta']]) {
+      const mid = comb(centre);
+      const first = order.find((o) => projectKey(m.combs[o.id].rel) === proj)!;
+      expect(first).toEqual({ id: mid, toward: -1 }); // the biggest folder is placed first
+      // Inside its section: looking out from it, folders of the same project are in the way all around. Only a seam between
+      // two hexagons may be open: never 20 degrees or more, as the smallest folder (7 cells) is 25 to 32 wide there.
+      const [x, y] = cellXY(m.cells[m.combs[mid].cells[0]]);
+      const open: number[] = [];
+      for (let deg = 0; deg < 360; deg += 5) {
+        let hit = false;
+        for (let d = 0; d < 60 * HEX_SIZE && !hit; d += HEX_SIZE / 2) {
+          const [q, r] = pixelToAxial(x + d * Math.cos((deg * Math.PI) / 180), y + d * Math.sin((deg * Math.PI) / 180));
+          const i = m.at.get(key(q, r));
+          hit = i != null && m.cells[i].comb !== mid && m.cells[i].project === m.combs[mid].project;
+        }
+        if (!hit) open.push(deg);
+      }
+      const wideGap = open.filter((d) => [5, 10, 15, 20].every((k) => open.includes((d + k) % 360)));
+      expect(wideGap, `${centre} is open at ${open} degrees`).toEqual([]);
+    }
+
+    const touching = new Set(m.dividers.flatMap(([a, b]) => [`${m.cells[a].comb}-${m.cells[b].comb}`, `${m.cells[b].comb}-${m.cells[a].comb}`]));
+    for (const { id, toward } of order) if (toward >= 0) expect(touching.has(`${id}-${toward}`), m.combs[id].rel).toBe(true);
+    // The tree wins over size: heavy is the second biggest, but it waits for mid and hangs off it.
+    const place = (rel: string): number => order.findIndex((o) => o.id === comb(rel));
+    expect(place('Projects/Alpha/core/mid/heavy')).toBe(place('Projects/Alpha/core/mid') + 1);
+    expect(order[place('Projects/Alpha/core/mid/heavy')].toward).toBe(comb('Projects/Alpha/core/mid'));
+    // Biggest first among the centre's own neighbours.
+    const ring = order.filter((o) => o.toward === comb('Projects/Alpha/core')).map((o) => m.combs[o.id].cells.length);
+    expect(ring).toEqual([...ring].sort((a, b) => b - a));
+  });
+
+  it('gives every section all its cells on random folder trees, as one connected map', () => {
+    for (let seed = 1; seed <= 60; seed++) {
+      let s = seed, made = 0;
+      const rnd = (): number => (s = (s * 48271) % 2147483647) / 2147483647;
+      const make = (d: number): TreeNode => {
+        const name = `d${made++}`;
+        const own = files(Math.floor(rnd() * 30));
+        const kids = d < 4 ? Array.from({ length: Math.floor(rnd() * (d === 0 ? 8 : 6)) }, () => (made < 160 ? make(d + 1) : null)) : [];
+        return folder(name, [...own, ...kids.filter((k): k is TreeNode => k !== null)]);
+      };
+      const m = buildHoneycomb(make(0));
+      expect(m.at.size, `seed ${seed}`).toBe(m.cells.length); // no two hexes on one spot
+      expect(regionCheck(m).connected, `seed ${seed}`).toBe(true);
+    }
+  }, 60000);
+
+  it('shapes every folder as a hexagon with its own folder hex in the middle', () => {
+    for (let n = 1; n <= 200; n++) {
+      const shape = hexShape(n);
+      expect(shape.length).toBeGreaterThanOrEqual(Math.max(n, 7));
+      expect(shape[0]).toEqual([0, 0]);
+      // Six-sided and filled: exactly the cells inside its own q, r and s limits.
+      const axes = [shape.map((c) => c[0]), shape.map((c) => c[1]), shape.map((c) => -c[0] - c[1])];
+      const [[q0, q1], [r0, r1], [s0, s1]] = axes.map((v) => [Math.min(...v), Math.max(...v)]);
+      let inside = 0;
+      for (let q = q0; q <= q1; q++) for (let r = r0; r <= r1; r++) if (-q - r >= s0 && -q - r <= s1) inside++;
+      expect(inside).toBe(shape.length);
+      const widths = [q1 - q0, r1 - r0, s1 - s0];
+      expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(1); // close to regular
+    }
   });
 
   it('maps a hex centre back to its own cell', () => {

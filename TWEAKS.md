@@ -37,7 +37,6 @@ Rules: follow [[Token Efficiency Rules]]. Round contents, files and done-criteri
 | R13 | Network Dashboard tile (V0.13.0) | Medium; ask Colin before anything beyond a small addition |
 | R14 | Packaging (V0.14.0) | Medium |
 | R15 | Verification and report (V1.0.0) | Medium |
-| R16 | Verify the organic honeycomb and the secrets fix (V1.0.1) | Medium |
 
 ## V0.3.0: Parser and graph data (R3)
 
@@ -59,6 +58,12 @@ Rules: follow [[Token Efficiency Rules]]. Round contents, files and done-criteri
 
 - Moved to Done 2026-12-20: V0.5.0-1.
 
+## V0.8.0: Sensitive blur (R8)
+
+**Recommended priority: Medium**
+
+- Moved to Done 2026-12-21: V0.8.0-1.
+
 ## V0.9.0: Changes UI, diff, treemap (R9)
 
 **Recommended priority: Medium**
@@ -70,6 +75,14 @@ Rules: follow [[Token Efficiency Rules]]. Round contents, files and done-criteri
 **Recommended priority: Medium**
 
 - Moved to Done 2026-12-20: V0.10.0-1.
+
+## V1.0.3: Settings, accessibility, errors (R11)
+- Re-queued 2026-12-22: was V0.12.2, renamed to V1.0.3 on re-queue because later rounds had passed it.
+- Re-queued 2026-12-21: was V0.11.0, renamed to V1.0.3 on re-queue because later rounds had passed it.
+
+**Recommended priority: Medium**
+
+- Moved to Done 2026-12-22: V1.0.3-1.
 
 ## V0.12.0: Honeycomb redesign (R12)
 
@@ -100,14 +113,27 @@ Rules: follow [[Token Efficiency Rules]]. Round contents, files and done-criteri
   - **Unchanged:** every file and folder is still shown; the left file tree stays fixed; no top bar; read-only on the vault; one version in `package.json` (bump to 0.12.1; `versions.ts` reads it).
   - **Done when:** (1) a test asserts the layout has no connector lines (the map code draws no line elements; relationships come from adjacency only); (2) a test asserts the layout is ONE connected region: every comb touches at least one other comb and there are no gaps inside the region (flood fill over the occupied cells); (3) a test asserts every file and folder still has a hexagon (counts equal, as in R12); (4) a test asserts a thicker divider exists exactly on edges between different folders and not between hexagons of the same folder; (5) a test asserts same-vault layouts are identical run to run, and that adding one file moves at most a small, bounded number of other hexagons; (6) a ui-smoke step hovers and clicks a section and asserts the whole section is highlighted, the map zoomed AND the side panel shows the note text; (7) a test asserts each project gets its own colour, the depth shading is still lighter-when-deeper inside it, and the legend lists every project present; (8) `npm --prefix app run build`, `npm --prefix app test` and `npm --prefix app run smoke` pass, and the ui-smoke saves a screenshot of the merged honeycomb with the legend (whole vault, plus one section selected with the side panel open) to `references/ui-smoke/R12b-honeycomb.png`; (9) results are in `TEST_LOG.md`.
 
-## V1.0.1: Verify the organic honeycomb and the secrets fix (R16)
+## V1.0.2: Biggest folder in the middle of each project
 
-**Recommended priority: Medium** (Colin, 2026-12-21: two edits were made by hand without a shell, so nothing has run on them yet)
+**Recommended priority: High** (visual layout change Colin asked for)
 
-- **V1.0.1-1** (role: Builder). Verify, and fix only what these two edits broke: (a) `app/src/renderer/panes/honeycomb-layout.ts` was rewritten so the map is organic, not a rectangle: each folder is a round blob that grows off its parent's blob (`placeSections`, `growBlob`, `walkBlob`, `fillPockets`), and `width`, `pathCell`, `gridWidth`, `BAND` were removed; `tests/unit/honeycomb.test.ts` got a new "organic" test; (b) `app/src/renderer/panes/sensitive.ts` got a lookahead in the URL-password rule. Command forms (package.json is only in `app/`, `cd` is forbidden): use exactly `npm --prefix app run build`, `npm --prefix app test`, `npm --prefix app run smoke`; never plain `npm run build` or `npm test`. Done when: build PASS; tests 0 failures (honeycomb tests and the secrets test included); smoke OK with hover, click, select and Escape; and one screenshot `references/ui-smoke/R16-honeycomb-whole.png` of the whole map showing a branching, honeycomb-like shape. Fix a failure with a targeted edit to those two files or the new test only; do not touch other rounds' code, do not start another round, do not commit. Record real results in `TEST_LOG.md`. If a step cannot be finished, stop, say so in one plain line and do not retry. **needs Colin (parked 2026-12-21):** Review check failed for V1.0.1: NEEDS-FIX: V1.0.1-1 is still open in TWEAKS.md and not in Done. The smoke check failed (EPERM rename in the temp snapshots folder, Electron cache "Access is den
-  - 2026-12-21 status: PARTIAL. Build PASS; tests 65/65 PASS after fixing a sealed-pocket seed bug in `honeycomb-layout.ts`; smoke FAILED (EPERM rename in temp snapshots + Electron cache access denied), no screenshot. Not retried; see `TEST_LOG.md` R16.
+- Moved to Done 2026-12-22: V1.0.2-1. Spec, kept for reference: in each project section of the honeycomb map, put the biggest folder's hexagon in the middle and grow outward along the folder tree. Read-only on the vault, always. Follow Token Efficiency Rules; touch only `app/src/renderer/panes/honeycomb-layout.ts` (mainly `placeSections`), its test, `app/package.json` version and `TEST_LOG.md`. Do not start another round.
+  - **Colin's words (2026-12-22):** "the biggest folder is the middle of the project section" and "the next biggest folders should be directly connected to the center biggest folder ... as it branches out, the hexagons get smaller and smaller" while "it still follows the file structure".
+  - **Center (Colin chose this):** the folder with the most items of its own (the largest hexagon), not the project's top folder. Ties: the shallower folder, then path order. Applies to every colour group.
+  - **Order:** starting at the center, walk the folder tree as neighbors (a folder's parent and its subfolders). Among the folders next to what is already placed, place the biggest first. Each one must share a border with that tree neighbor. So the center's biggest parent or subfolders sit against it, and size falls off outward as far as the tree allows.
+  - **Structure wins over size:** a big folder that is deeper in the tree stays next to its own parent or subfolder, never jumps to the center. If a neighbor has no free spot touching it, use the closest free spot.
+  - **Unchanged:** hexagon size and shape per folder, project colours, project-to-project packing, dividers, linked notes side by side. A group that is not one connected tree (loose folders) applies the rule to each connected piece. If a different folder becomes biggest, that project may re-arrange; that is expected (update any old test that says otherwise for this case only).
+  - **Done when:** (1) a test asserts each project's biggest folder is the first placed and sits inside its section, not on an edge of the group, on a fixture with enough folders to surround it; (2) a test asserts every folder shares an edge with its tree neighbor toward the center on that fixture, including a case where the biggest folder is a subfolder and a case where a big folder is two levels down; (3) `npm --prefix app run build`, `npm --prefix app test` and `npm --prefix app run smoke` pass; (4) set `app/package.json` version to 1.0.2; (5) results are in `TEST_LOG.md`.
 
 ## Done
+- **V1.0.5-1** (Builder, 2026-12-22). Memory health for the dashboard tile: orphans, possible duplicates, warnings (broken links and unreadable frontmatter), counted off the main thread. See `TEST_LOG.md` V1.0.5.
+- **V1.0.4-1** (Builder, 2026-12-22). Tree and map reload on folder changes (deleted folders included); tests 74/74, build and smoke PASS. See `TEST_LOG.md` V1.0.4.
+- **V1.0.4-2** (Builder, 2026-12-22). R13 Network Dashboard tile built; checks and UI build PASS. Open: tile screenshot, launch click, memory health not measured. See `TEST_LOG.md` V1.0.4.
+- **V1.0.3-1** (Builder, 2026-12-22). R11 Settings, accessibility, errors finished (`axe-core` installed by Colin): build PASS; tests 73/73; smoke OK 16/16 with no serious axe violations, keyboard reaching every pane and working Settings; failure-injection tests added; a missing watched folder now shows a message. Not covered: second-launch lock. See `TEST_LOG.md`.
+- **V1.0.2-1** (Builder, 2026-12-22). Biggest folder in the middle: each project grows from its biggest folder (own items) along the folder tree, biggest first (`growOrder`, `growPiece`, `placeSections` in `honeycomb-layout.ts`), then the finished projects are packed together. Version 1.0.2. Build PASS, tests 68/68, smoke OK 12/12. Limits on the real vault: a middle folder with only one tree neighbour (Claude's `Automation`, partly Network Dashboard's `core`) still has an open side, and folders with more sub-folders than fit around them (such as `src/ui`, 16) put the rest in the closest free spot. See `TEST_LOG.md` V1.0.2.
+- **V0.8.0-1** (Builder, 2026-12-21). R8 Sensitive blur verified: `npm --prefix app run build` PASS (CONTRAST OK 36 pairs); `npm --prefix app test` 10 files, 65 pass, 0 fail (secrets fixture now detected). Graph/search/diff/snapshot surfaces must use `<Redact>` when built. See `TEST_LOG.md` R8.
+- **V0.6.0-1** (Builder, 2026-12-21). R6 graph closed as superseded: Colin's look review is done and R12/R12b replaced the graph with the honeycomb map (`HoneycombMap.tsx`). No PixiJS/d3-force install or build needed.
+- **V1.0.1-1** (Colin, 2026-12-21). R16 verify of the organic honeycomb and the secrets-detector fix closed: Colin ran build, tests and smoke himself and asked to skip the round (the Debugger's own run had the code edits passing 65/65 tests; only smoke hit a Windows file lock). Not re-run.
 - **V0.5.0-1** (Builder, 2026-12-20). R5 Design system and shell re-verified at 0.14.0: `npm --prefix app run build` PASS (`CONTRAST OK: 36 pairs`, lowest 4.97:1); `npm --prefix app run smoke` SMOKE OK 12/12 (real vault tree 1,992 files, scan 45 ms, virtualized to 38 DOM rows, tree unchanged after click/Escape, screenshot saved). Not met: a measured 5,000-file jank check (vault has 1,992 files). See `TEST_LOG.md` R5.
 - **V0.4.0-1** (Builder, 2026-12-20). R4 Watcher, changes, snapshots re-verified: `npm --prefix app run build` PASS (CONTRAST OK 36 pairs); `npm --prefix app test` 63 pass, 1 fail (R8 sensitive-secrets test: `S3cr3tDbPassw0rd` not detected; not R4). All watcher/snapshot tests pass.
 - **V0.10.0-1** (Builder, 2026-12-20). R10 Search, filters, duplicates: `npm --prefix app run build` PASS; `npm --prefix app test` 59 pass, `search.test.ts` passes; 4 older failures (3 watcher, 1 sensitive) not R10. Palette UI e2e and graph-side highlighting (needs R6) not run. See `TEST_LOG.md` R10.

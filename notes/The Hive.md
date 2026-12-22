@@ -1,7 +1,7 @@
 ---
 title: The Hive
 tags: [the-hive, hub, project]
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # The Hive
@@ -16,15 +16,15 @@ A dark, modern, always-open Windows desktop app that shows Claude's memory (and 
 - [[Projects/The Hive/notes/History/History Index|History Index]], [[Projects/The Hive/notes/History/Project Timeline|Project Timeline]]
 
 ## Setup
-- Stack: not chosen yet (proposal in interview round 2: Electron).
-- Code folder: `Projects/The Hive/` (none yet).
+- Stack: Electron, React, Vite.
+- Code folder: `Projects/The Hive/app/`.
 - Repo: none.
 
 ## Workflow
-- Phase 1 interview (current), phase 2 plan, phase 3 build one round at a time. Rounds are queued from `TWEAKS.md` once the plan is approved.
+- Phase 3: build one round at a time from `TWEAKS.md` (phases 1 interview and 2 plan are done).
 
 ## Status
-- Phase 3: plan approved 2026-12-20, 15 build rounds queued in `TWEAKS.md` (current: R1). See `PROJECT_STATE.md`.
+- V1.0.5 (2026-12-22): memory health on the tile. V1.0.4: tree reloads on folder changes; tile on the Network Dashboard. Before that V1.0.3: settings, accessibility and errors (review PASS). No round queued (CURRENT ROUND none). See `TEST_LOG.md`.
 
 ## Key decisions
 - Read-only on the watched folder, always. See `DECISIONS.md`.

@@ -25,6 +25,11 @@ contextBridge.exposeInMainWorld('hive', {
     ipcRenderer.on('changes:event', h);
     return () => ipcRenderer.removeListener('changes:event', h);
   },
+  onTreeChange: (cb: () => void): (() => void) => {
+    const h = (): void => cb();
+    ipcRenderer.on('tree:changed', h);
+    return () => ipcRenderer.removeListener('tree:changed', h);
+  },
   openFile: (projectId: string, rel: string, mode: 'open' | 'reveal'): Promise<string> =>
     ipcRenderer.invoke('preview:open', projectId, rel, mode),
 });

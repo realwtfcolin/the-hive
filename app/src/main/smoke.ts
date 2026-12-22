@@ -3,6 +3,7 @@
 // the pointer leaves; tree unchanged; Escape clears and zooms out), saves screenshots, quits.
 import { app, type BrowserWindow } from 'electron';
 import type { AppData } from './core/appdata';
+import { readFile } from './core/ro-fs';
 import { blocked } from './core/net-guard';
 import { VERSION_LABEL } from './core/versions';
 
@@ -14,6 +15,56 @@ const MAP_STATE =
 const LEGEND = "JSON.stringify([...document.querySelectorAll('.hex-legend .hex-legend-name')].map((e) => e.textContent))";
 const PREVIEW =
   "(() => { const p = document.querySelector('aside.preview'); return { title: p?.querySelector('.preview-title')?.innerText ?? '', body: (p?.querySelector('.preview-body')?.innerText ?? '').slice(0, 300) }; })()";
+
+// R11: axe-core plus a keyboard-only pass (real key events, no mouse) over the running window.
+const PANES = ['.toolbar', '.side', '.view-toggle', '.hex-legend', 'aside.preview'];
+const PANE_OF = `JSON.stringify(${JSON.stringify(PANES)}.find((s) => document.activeElement?.closest(s)) ?? null)`;
+const DIALOG = "!!document.querySelector('[role=dialog]')";
+
+async function accessibility(win: BrowserWindow, js: (code: string) => Promise<any>): Promise<Record<string, unknown>> { // eslint-disable-line @typescript-eslint/no-explicit-any
+  const key = async (keyCode: string): Promise<void> => {
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode });
+    if (keyCode === 'Enter') win.webContents.sendInputEvent({ type: 'char', keyCode: '\r' });
+    win.webContents.sendInputEvent({ type: 'keyUp', keyCode });
+    await wait(30);
+  };
+  await js((await readFile(process.env.THE_HIVE_AXE ?? '')).toString('utf8') + ';0');
+  const axe = async (): Promise<string[]> =>
+    js("axe.run(document).then((r) => r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id + ': ' + v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(', ')))");
+
+  win.focus();
+  win.webContents.focus();
+  const violations = await axe();
+  await js('document.activeElement?.blur()');
+  const reached = new Set<string>();
+  for (let i = 0; i < 300 && reached.size < PANES.length; i++) {
+    await key('Tab');
+    const pane = JSON.parse(await js(PANE_OF)) as string | null;
+    if (pane) reached.add(pane);
+  }
+
+  // Arrow keys in the tree open another row in the preview.
+  const selected = "document.querySelector('.tree [aria-selected=true]')?.title ?? ''";
+  await js("document.querySelector('.tree').focus()");
+  await key('Home');
+  await wait(200);
+  const first = await js(selected);
+  await key('Down');
+  await wait(200);
+  const second = await js(selected);
+
+  // Settings: open with Enter, check it, close with Escape.
+  await js("[...document.querySelectorAll('.toolbar button')].find((b) => b.textContent === 'Settings').focus()");
+  await key('Enter');
+  await wait(300);
+  const opened = await js(DIALOG);
+  violations.push(...(await axe()));
+  await key('Escape');
+  await wait(300);
+  const closed = !(await js(DIALOG));
+
+  return { violations, missed: PANES.filter((p) => !reached.has(p)), arrows: !!second && first !== second, settings: opened && closed };
+}
 
 export function runSmoke(win: BrowserWindow, appData: AppData): void {
   // A smoke window often sits behind other windows: keep animation frames (and rAF-aligned pointer events) running.
@@ -97,6 +148,7 @@ async function drive(win: BrowserWindow, appData: AppData): Promise<void> {
       treeAfterEsc = await js(TREE_ROWS);
     }
     result.r12 = { tabsBar, before, legend, probe, hovered, after, left, preview, out, escVia, treeRows: JSON.parse(treeBefore).length, treeSameAfterClick: treeBefore === treeAfterClick, treeSameAfterEsc: treeBefore === treeAfterEsc };
+    result.r11 = await accessibility(win, js);
     result.blocked = blocked.length;
   } catch (err) {
     result = { error: String(err) };

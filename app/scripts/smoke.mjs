@@ -12,7 +12,7 @@ const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'the-hive-smoke-'));
 
 const child = spawn(electronPath, ['.'], {
   cwd: root,
-  env: { ...process.env, THE_HIVE_SMOKE: '1', THE_HIVE_DATA_DIR: dataDir },
+  env: { ...process.env, THE_HIVE_SMOKE: '1', THE_HIVE_DATA_DIR: dataDir, THE_HIVE_AXE: createRequire(import.meta.url).resolve('axe-core/axe.min.js') },
 });
 let out = '';
 child.stdout.on('data', (d) => (out += d));
@@ -51,6 +51,10 @@ child.on('exit', (code) => {
     'Escape cleared + zoomed back out': !!m.out && m.out.scale < m.after.scale && m.out.zoomedComb === -1 && (m.out.hoverComb >= 0 || m.out.lit === 0),
     'tree unchanged after Escape': m.treeSameAfterEsc === true,
     'screenshot saved': fs.existsSync(path.join(dest, 'R12b-honeycomb.png')) && fs.existsSync(path.join(dest, 'R12b-honeycomb-whole.png')),
+    'axe: no serious violations': r.r11?.violations?.length === 0,
+    'keyboard reaches every pane': r.r11?.missed?.length === 0,
+    'arrow keys move the tree selection': r.r11?.arrows === true,
+    'keyboard opens and closes settings': r.r11?.settings === true,
   };
   for (const [k, v] of Object.entries(checks)) console.log(`${v ? 'ok  ' : 'FAIL'} ${k}`);
   const ok = base && Object.values(checks).every(Boolean);

@@ -1,8 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import * as ro from '../../src/main/core/ro-fs';
+
+// Real reads, but one test can make a single read fail.
+vi.mock('../../src/main/core/ro-fs', async (original) => {
+  const m = await original<typeof import('../../src/main/core/ro-fs')>();
+  return { ...m, readText: vi.fn(m.readText) };
+});
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { openOrReveal, readPreview, safeResolve } from '../../src/main/core/preview';
+import { listTree } from '../../src/main/core/tree-list';
 import { noteTargets, parseBlocks, parseInline, type Block, type Inline } from '../../src/renderer/panes/md';
 
 const HOSTILE = [
@@ -41,6 +49,22 @@ describe('markdown sanitizer (hostile note)', () => {
   });
   it('never fetches images; only internal note links resolve', () => {
     expect(noteTargets(parseBlocks(HOSTILE))).toEqual(['ok note']);
+  });
+});
+
+describe('failure injection (R11): watched folder and files', () => {
+  it('a deleted watched folder is reported, not shown as empty', async () => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'hive-gone-'));
+    fs.rmSync(d, { recursive: true });
+    await expect(listTree(d)).rejects.toThrow(/missing or cannot be read/);
+    expect((await readPreview(d, 'a.md')).error).toMatch(/no longer/);
+  });
+  it('a locked file (simulated EBUSY) gives a message', async () => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'hive-lock-'));
+    fs.writeFileSync(path.join(d, 'locked.md'), 'x');
+    vi.mocked(ro.readText).mockRejectedValueOnce(new Error('EBUSY: resource busy or locked'));
+    expect((await readPreview(d, 'locked.md')).error).toMatch(/Could not read this file: EBUSY/);
+    fs.rmSync(d, { recursive: true, force: true });
   });
 });
 

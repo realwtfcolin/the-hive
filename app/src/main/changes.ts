@@ -16,6 +16,7 @@ export class ChangeHub {
   constructor(
     private readonly data: AppData,
     private readonly send: (item: ChangeItem) => void,
+    private readonly structureChanged: () => void = () => undefined,
   ) {
     this.store = new SnapshotStore(data);
   }
@@ -28,7 +29,7 @@ export class ChangeHub {
   /** Switches the watcher to `root` and returns the changes found at startup (real events first, then by file time). */
   async start(root: string): Promise<ChangeItem[]> {
     this.stop();
-    const w = new FolderWatcher({ root, data: this.data, store: this.store, onEvent: (e) => this.send(e) });
+    const w = new FolderWatcher({ root, data: this.data, store: this.store, onEvent: (e) => this.send(e), onStructure: () => this.structureChanged() });
     this.watcher = w;
     const startup: ChangeItem[] = await w.start();
     const seen = new Set(startup.map((e) => e.path));
