@@ -1,17 +1,23 @@
-// Shell layout: toolbar on top; tree and legend (left), map or treemap (centre), preview (right).
-import { useCallback, useEffect, useState } from 'react';
+// Shell layout: toolbar on top; tree and legend (left), map as hexes or heat map, context cost or problems (centre), preview (right).
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ErrorBoundary } from '../panes/ErrorBoundary';
 import { SettingsDialog } from '../panes/Settings';
+import { CostPreview } from '../panes/CostPreview';
+import { CostView } from '../panes/CostView';
 import { Preview } from '../panes/Preview';
+import { ProblemsView } from '../panes/ProblemsView';
 import { SensitiveProvider } from '../panes/Redact';
 import { SearchPalette } from '../panes/SearchPalette';
 import { Stage } from '../panes/Stage';
 import { Toolbar } from '../panes/Toolbar';
 import { Tree } from '../panes/Tree';
-import { Treemap } from '../panes/Treemap';
 import type { HexCell } from '../panes/honeycomb-layout';
 import type { Row } from '../panes/tree-model';
-import type { AppInfo, ProjectRoot, TreeResult } from './types';
+import { useOnRefresh } from './refresh';
+import type { AppInfo, CostItem, ProjectRoot, TreeResult } from './types';
+
+type View = 'hex' | 'heat' | 'cost' | 'problems';
+const VIEWS: Array<[View, string]> = [['hex', 'Hexes'], ['heat', 'Heat map'], ['cost', 'Context'], ['problems', 'Problems']];
 
 export function App() {
   const [info, setInfo] = useState<AppInfo | null>(null);
@@ -21,7 +27,9 @@ export function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Row | null>(null);
-  const [view, setView] = useState<'hex' | 'treemap'>('hex');
+  const [view, setView] = useState<View>('hex');
+  const [cost, setCost] = useState<CostItem | null>(null);
+  const panel = view === 'cost' || view === 'problems'; // these lie over the map
 
   useEffect(() => {
     window.hive.info().then(setInfo).catch(() => setInfo(null));
@@ -85,6 +93,22 @@ export function App() {
     };
   }, [current]);
 
+  // Refresh: the same reading once more. Without a vault yet (it could not be found at the start), look for it again.
+  const now = useRef(current);
+  now.current = current;
+  useOnRefresh(async () => {
+    if (!current) {
+      const list = await window.hive.projects();
+      setProjects(list);
+      setError(null);
+      return setCurrent((list.find((p) => p.kind === 'vault') ?? list[0])?.id ?? null);
+    }
+    const r = await window.hive.listTree(current);
+    if (now.current !== current) return;
+    setError(null);
+    setResult((old) => (old && JSON.stringify(old.root) === JSON.stringify(r.root) ? old : r));
+  });
+
   const [searching, setSearching] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   useEffect(() => {
@@ -101,7 +125,10 @@ export function App() {
     const name = rel.slice(rel.lastIndexOf('/') + 1);
     setSelected({ key: rel, node: { name, kind: 'file' }, depth: 0, parentKey: null, expanded: false, expandable: false });
   }, []);
-  const onSelect = useCallback((r: Row) => setSelected(r), []);
+  const onSelect = useCallback((r: Row) => {
+    setCost(null);
+    setSelected(r);
+  }, []);
   const onOpenHex = useCallback((c: HexCell) => {
     if (!c.rel) return; // the vault's own centre hex only zooms
     setSelected({ key: c.rel, node: { name: c.name, kind: c.kind }, depth: Math.max(0, c.depth - 1), parentKey: null, expanded: false, expandable: false });
@@ -110,7 +137,7 @@ export function App() {
 
   return (
     <SensitiveProvider>
-    <div className="shell">
+    <div className={`shell${panel ? ' is-panel' : ''}`}>
       <a className="skip-link" href="#main">Skip to main view</a>
       <Toolbar
         version={info?.version ?? ''}
@@ -131,14 +158,17 @@ export function App() {
       </aside>
       <main className="centre" id="main" tabIndex={-1}>
         <div className="view-toggle" role="group" aria-label="Centre view">
-          <button type="button" aria-pressed={view === 'hex'} onClick={() => setView('hex')}>Hexes</button>
-          <button type="button" aria-pressed={view === 'treemap'} onClick={() => setView('treemap')}>Treemap</button>
+          {VIEWS.map(([v, name]) => (
+            <button key={v} type="button" aria-pressed={view === v} data-sound={view === v ? 'none' : 'toggle-on'} onClick={() => setView(v)}>{name}</button>
+          ))}
         </div>
         <ErrorBoundary label="main view">
-          {view === 'hex' ? <Stage root={result?.root ?? null} projectId={current} selectedRel={selected?.key ?? null} onOpen={onOpenHex} /> : <Treemap projectId={current} />}
+          {view === 'cost' && <CostView projectId={current} picked={cost?.id ?? null} onPick={setCost} />}
+          {view === 'problems' && <ProblemsView projectId={current} onOpen={openRel} />}
+          <Stage covered={panel} heat={view === 'heat'} root={result?.root ?? null} projectId={current} selectedRel={selected?.key ?? null} onOpen={onOpenHex} />
         </ErrorBoundary>
       </main>
-      <ErrorBoundary label="preview"><Preview row={selected} project={project} /></ErrorBoundary>
+      <ErrorBoundary label="preview">{view === 'cost' && cost ? <CostPreview item={cost} /> : <Preview row={selected} project={project} />}</ErrorBoundary>
       {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
       {searching && <SearchPalette projectId={current} onOpen={openRel} onClose={() => setSearching(false)} />}
     </div>

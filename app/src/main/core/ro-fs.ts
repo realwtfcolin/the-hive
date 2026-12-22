@@ -45,6 +45,8 @@ export const readdir = (p: string): Promise<fs.Dirent[]> => fsp.readdir(p, { wit
 export const stat = (p: string): Promise<fs.Stats> => fsp.stat(p);
 export const lstat = (p: string): Promise<fs.Stats> => fsp.lstat(p);
 
+export const realpath = (p: string): Promise<string> => fsp.realpath(p);
+
 export async function exists(p: string): Promise<boolean> {
   try {
     await fsp.stat(p);

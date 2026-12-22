@@ -1,5 +1,5 @@
 // The still picture of the map in two layers: the tiles (with outlines and hanging drips) and, above everything, the text.
-// Between them the painter draws what moves: the glow of activity, the ambient light and the hovered tile.
+// Between them the painter draws what moves: the borders of changed files, the ambient light and the hovered tile.
 import { cellXY, depthFill, edgeBetween, HEX_SIZE, type HexCell, type HoneyMap } from '../panes/honeycomb-layout';
 import { dripFor, drawDrip, type Drip } from './drips';
 import { drawFolderTag, drawLabel, drawPlate, type Rect } from './labels';
@@ -250,8 +250,8 @@ export function drawSelected(g: Ctx, sc: Scene, s: Shot): void {
   g.stroke();
 }
 
-/** Hovered tiles: lifted (0..1), honey sloshing while `calm` > 0. The names stay above them, on the text layer. */
-export function drawHover(g: Ctx, sc: Scene, s: Shot, heat: Map<HexCell, number>, section: Path2D | null, calm: number, still: boolean, now: number): void {
+/** Hovered tiles: lifted (0..1; `plain` = only their border, for the heat map), honey sloshing while `calm` > 0. The names stay above them, on the text layer. */
+export function drawHover(g: Ctx, sc: Scene, s: Shot, heat: Map<HexCell, number>, section: Path2D | null, calm: number, still: boolean, now: number, plain = false): void {
   if (section) strokeWorld(g, s, section, '#fff4cf', 2);
   const rs = HEX_SIZE * s.view.k;
   for (const [c, lift] of heat) {
@@ -259,8 +259,8 @@ export function drawHover(g: Ctx, sc: Scene, s: Shot, heat: Map<HexCell, number>
     const r = rs * TILE * (still ? 1 : 1 + lift * (rs > 18 ? 0.1 : 0.5));
     const t = sc.tiles.get(c);
     if (!t) continue;
-    putTile(g, tileSprite(t.art, sc.looks[c.project].stamp, r * s.dpr, isNamed(s)), x, y, r);
-    if (!still && rs > 18 && kindOf(c) === 'file' && calm > 0) drawSlosh(g, x, y, r, lift * calm, now, t.art.fill);
+    if (!plain) putTile(g, tileSprite(t.art, sc.looks[c.project].stamp, r * s.dpr, isNamed(s)), x, y, r);
+    if (!plain && !still && rs > 18 && kindOf(c) === 'file' && calm > 0) drawSlosh(g, x, y, r, lift * calm, now, t.art.fill);
     g.globalAlpha = lift;
     hexTrace(g, x, y, r);
     g.lineWidth = 2;

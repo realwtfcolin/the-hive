@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEve
 import type { TreeNode } from '../app/types';
 import { Icon } from '../design/icons';
 import { lookForRel } from '../honey/looks';
+import { markedRows, useRecent } from './recent';
 import { expandToDepth, flatten, lookOf, type Row } from './tree-model';
 
 const ROW_H = 26;
@@ -33,6 +34,8 @@ export function Tree({ root, inMemory, selectedKey, onSelect }: Props) {
 
   const rows = useMemo(() => flatten(root, expanded), [root, expanded]);
   const index = useMemo(() => new Map(rows.map((r, i) => [r.key, i])), [rows]);
+  const recent = useRecent();
+  const live = useMemo(() => markedRows(recent, index), [recent, index]);
   const first = Math.max(0, Math.floor(scrollTop / ROW_H) - OVERSCAN);
   const last = Math.min(rows.length, Math.ceil((scrollTop + viewH) / ROW_H) + OVERSCAN);
   const sel = selectedKey != null ? index.get(selectedKey) ?? -1 : -1;
@@ -104,7 +107,7 @@ export function Tree({ root, inMemory, selectedKey, onSelect }: Props) {
               aria-level={r.depth + 1}
               aria-expanded={r.expandable ? r.expanded : undefined}
               aria-selected={i === sel}
-              className={`tree-row${i === sel ? ' is-selected' : ''}`}
+              className={`tree-row${i === sel ? ' is-selected' : ''}${live.has(r.key) ? ' is-live' : ''}`}
               style={{ top: i * ROW_H, paddingLeft: 8 + r.depth * INDENT, ['--row-colour' as string]: lookForRel(r.key).shallow }}
               onClick={() => {
                 onSelect(r);
@@ -115,7 +118,10 @@ export function Tree({ root, inMemory, selectedKey, onSelect }: Props) {
               <span className={`tree-caret${r.expanded ? ' is-open' : ''}`} style={{ visibility: r.expandable ? 'visible' : 'hidden' }}>
                 <Icon name="chevron" size={12} />
               </span>
-              <Icon name={look.icon} size={15} style={{ color: look.color, flex: 'none', ...(look.solid ? { fill: look.color } : {}) }} />
+              <span className="tree-icon">
+                <Icon name={look.icon} size={15} style={{ color: look.color, ...(look.solid ? { fill: look.color } : {}) }} />
+                {live.has(r.key) && [0, 1].map((n) => <Icon key={n} name="cell" size={15} className="tree-ring" />)}
+              </span>
               <span className="tree-name">{r.node.name}</span>
               {look.tag && <span className="tree-tag">{look.tag}</span>}
             </div>

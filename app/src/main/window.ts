@@ -1,4 +1,4 @@
-import { BrowserWindow, session } from 'electron';
+import { BrowserWindow, ipcMain, session } from 'electron';
 import * as path from 'node:path';
 import { isAllowedUrl, recordBlocked } from './core/net-guard';
 import { VERSION_LABEL } from './core/versions';
@@ -10,6 +10,34 @@ export function installNetworkBlock(): void {
     recordBlocked(details.url);
     callback({ cancel: true });
   });
+}
+
+/** Opens full screen; F11 switches it, F5 and Ctrl+R refresh the data in place (never reload the window), as in the Network Dashboard. */
+function attachFullscreen(win: BrowserWindow, maximizeAfter: boolean): void {
+  const toggle = (): boolean => {
+    win.setFullScreen(!win.isFullScreen());
+    return win.isFullScreen();
+  };
+  const tell = (): void => {
+    if (!win.isDestroyed()) win.webContents.send('window:fullscreen-changed', win.isFullScreen());
+  };
+  win.once('ready-to-show', () => {
+    win.setFullScreen(true);
+    win.show();
+  });
+  win.on('enter-full-screen', tell);
+  win.on('leave-full-screen', tell);
+  if (maximizeAfter) win.once('leave-full-screen', () => win.maximize());
+  win.webContents.on('before-input-event', (e, input) => {
+    if (input.type !== 'keyDown') return;
+    const refresh = input.key === 'F5' || ((input.control || input.meta) && !input.alt && input.key.toLowerCase() === 'r');
+    if (input.key !== 'F11' && !refresh) return;
+    e.preventDefault();
+    if (input.isAutoRepeat) return;
+    if (refresh) win.webContents.send('window:refresh-key');
+    else toggle();
+  });
+  ipcMain.handle('window:fullscreen', toggle);
 }
 
 export function createMainWindow(saved: WindowState | null = null): BrowserWindow {
@@ -35,10 +63,7 @@ export function createMainWindow(saved: WindowState | null = null): BrowserWindo
   win.on('page-title-updated', (e) => e.preventDefault()); // keep the versioned title over index.html's <title>
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  win.once('ready-to-show', () => {
-    if (saved?.maximized) win.maximize();
-    win.show();
-  });
+  attachFullscreen(win, !!saved?.maximized);
   void win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
   return win;
 }

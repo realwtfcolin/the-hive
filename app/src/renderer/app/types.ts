@@ -51,7 +51,7 @@ export interface DiffLine {
   text: string;
 }
 
-/** One change on disk; it glows on the map (mirrors main/changes.ts ChangeItem). */
+/** One change on disk; it shows on the map (mirrors main/changes.ts ChangeItem). */
 export interface ChangeItem {
   kind: 'created' | 'modified' | 'deleted' | 'renamed';
   path: string;
@@ -71,12 +71,41 @@ export interface AgentWork {
   act: 'write' | 'read' | 'other';
   shell: boolean;
   at: number;
+  sub: boolean; // a subagent, not a session
+  since: number; // when it began the work it is doing now
+  longer: boolean; // it began earlier than that: its transcript was not read from the start
 }
 
-export interface FileInfo {
+/** Changes per file in the last 7 days (mirrors src/main/heat.ts). */
+export interface HeatData {
+  since: number;
+  counts: Array<[string, number]>;
+}
+
+/** Something wrong in the notes (mirrors src/main/core/problems.ts). */
+export interface ProblemItem {
+  key: string;
+  kind: 'link' | 'orphan' | 'frontmatter';
   rel: string;
-  size: number;
-  mtimeMs: number;
+  line?: number;
+  target?: string;
+  queued: boolean; // a Debugger task for it is waiting
+  blocked: boolean; // its file name cannot be written to the queue safely
+}
+
+/** What Claude loads, in estimated tokens (mirrors src/main/core/context-cost.ts). */
+export interface CostItem {
+  id: string;
+  kind: 'instructions' | 'memory' | 'skill' | 'agent' | 'vault';
+  name: string;
+  where: string;
+  every: number;
+  used: number;
+}
+export interface CostReport {
+  items: CostItem[];
+  every: number;
+  used: number;
 }
 
 export interface SearchHit {
@@ -111,7 +140,12 @@ declare global {
       listTree: (projectId: string) => Promise<TreeResult>;
       readPreview: (projectId: string, rel: string) => Promise<PreviewData>;
       startChanges: (projectId: string) => Promise<ChangeItem[]>;
-      fileSizes: (projectId: string) => Promise<FileInfo[]>;
+      heat: (projectId: string) => Promise<HeatData>;
+      problems: (projectId: string) => Promise<{ items: ProblemItem[]; most: number; canQueue: boolean }>;
+      planFix: (projectId: string, keys: string[]) => Promise<{ ok: boolean; line?: string; error?: string }>;
+      queueFix: (projectId: string, keys: string[], line: string) => Promise<{ ok: boolean; error?: string }>;
+      cost: (projectId: string) => Promise<CostReport>;
+      readCost: (id: string) => Promise<{ text: string; truncated: boolean }>;
       buildSearch: (projectId: string) => Promise<{ files: number; orphans: number; ms: number }>;
       search: (projectId: string, q: string, filters: SearchFilters, sort: string) => Promise<SearchHit[]>;
       duplicates: (projectId: string) => Promise<DuplicatePair[]>;
@@ -120,6 +154,9 @@ declare global {
       onTreeChange: (cb: () => void) => () => void;
       startAgents: (projectId: string) => Promise<void>;
       onAgents: (cb: (list: AgentWork[]) => void) => () => void;
+      toggleFullscreen: () => Promise<boolean>;
+      onFullscreen: (cb: (on: boolean) => void) => () => void;
+      onRefreshKey: (cb: () => void) => () => void;
       openFile: (projectId: string, rel: string, mode: 'open' | 'reveal') => Promise<string>;
     };
   }

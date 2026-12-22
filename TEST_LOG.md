@@ -139,3 +139,19 @@ What was tested and the real results.
 - `npm --prefix app test` 88/88, build PASS, smoke OK. Detection run on the real transcripts showed 2 agents, matching a separate probe; tests use made-up transcripts. Screenshots `references/ui-smoke/V1.3.0-*.png`.
 - An agent counts as working for 90 s (5 min during a running tool). Shell edits name no file, so they are matched by guess. The count includes visiting bees for unclaimed changes.
 - Open: load 3-4% with bees; pause while hidden not tested; portable exe not rebuilt.
+
+## V1.4.0 R1 zoom, heat map, rings, 2026-12-22
+- `npm --prefix app test` 92/92, build PASS, smoke OK. Screenshots `references/ui-smoke/V1.4.0-*.png`.
+- Heat: last 7 days; files dated in that window start at 1; red at 25 changes (file) or 200 (folder). Rings run 20 s after the last write.
+- Treemap files and old `glow.ts` moved to the vault `_to_delete/`. Load about 1% idle, 8% while rings run. Portable exe not rebuilt.
+
+## V1.5.0 R1 Claude connection, context cost, bee cards, fixes, 2026-12-22
+- `npm --prefix app test` 111/111, build PASS, smoke OK. One older watcher test timed out once, then passed four full runs.
+- MCP server `app/dist/mcp/server.js`: built, not registered. Queue fix clicked only on a made-up vault; `run-task.mjs` not run on a queued line.
+- Some broken links are template placeholders. Portable exe not rebuilt.
+
+## V1.5.1 sound, refresh, full screen, 2026-12-22
+- `npm --prefix app test` 115/115, build PASS, smoke OK full screen. Sounds checked by trigger, not by ear. Screenshot `references/ui-smoke/V1.5.1-topbar.png`. Portable exe not rebuilt.
+
+## V1.5.2 token podium, 2026-12-22
+- `npm --prefix app test` 116/116, build PASS, smoke OK (re-run after the scroll strip fix). Screenshots `references/ui-smoke/V1.5.2-podium-*.png`. Reduce-motion not tested. Portable exe not rebuilt.

@@ -1,5 +1,5 @@
-// File sizes and mtimes of a folder (read-only via ro-fs). Feeds the treemap and the startup
-// "changed by file time" list. node_modules and .git are skipped, symlinks are never followed.
+// File sizes and mtimes of a folder (read-only via ro-fs). Feeds the first count of the heat map and
+// the startup "changed by file time" list. node_modules and .git are skipped, symlinks are never followed.
 import * as path from 'node:path';
 import * as rofs from './ro-fs';
 
@@ -9,10 +9,10 @@ export interface FileInfo {
   mtimeMs: number;
 }
 
-const SKIP = new Set(['node_modules', '.git']);
+const SKIP: ReadonlySet<string> = new Set(['node_modules', '.git']);
 const MAX_FILES = 50_000;
 
-export async function listFileInfo(root: string): Promise<FileInfo[]> {
+export async function listFileInfo(root: string, skip: ReadonlySet<string> = SKIP): Promise<FileInfo[]> {
   const out: FileInfo[] = [];
   const queue: string[] = [root];
   for (let dir = queue.shift(); dir !== undefined; dir = queue.shift()) {
@@ -27,7 +27,7 @@ export async function listFileInfo(root: string): Promise<FileInfo[]> {
       const abs = path.join(dir, e.name);
       if (e.isSymbolicLink()) continue;
       if (e.isDirectory()) {
-        if (!SKIP.has(e.name)) queue.push(abs);
+        if (!skip.has(e.name)) queue.push(abs);
       } else if (e.isFile()) {
         try {
           const s = await rofs.stat(abs);

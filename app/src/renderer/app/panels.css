@@ -1,0 +1,61 @@
+/* The Problems and Context views, which lie over the map, and the card of a bee. */
+.panel-view { --head: 70px; position: absolute; inset: 0; z-index: 2; overflow: auto; padding: var(--head) 22px 24px; background: var(--bg-1); font-size: var(--fs-sm); color: var(--text-2); }
+/* An opaque strip under the view switch, so that scrolled cards never show through it */
+.panel-view::before { content: ''; display: block; position: sticky; top: calc(-1 * var(--head)); z-index: 3; height: calc(var(--head) - 6px); margin: calc(-1 * var(--head)) -22px 6px; background: var(--bg-1); }
+.panel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3); min-height: 32px; }
+.panel-head h2 { margin: 0; font-size: var(--fs-xl); font-weight: 650; letter-spacing: -0.01em; color: var(--text); }
+.panel-view .chip:disabled { border-color: var(--line); background: transparent; color: var(--text-3); cursor: default; }
+.panel-said { min-height: 1.5em; margin: var(--s2) 0 0; color: var(--text); }
+.panel-none { padding: var(--s6) 0; text-align: center; }
+.panel-group { margin-top: var(--s5); scroll-margin-top: 70px; }
+.panel-group h3 { display: flex; align-items: center; gap: var(--s2); margin: 0; font-size: var(--fs-md); font-weight: 600; color: var(--text); }
+.panel-group h3 svg { color: var(--amber); }
+.panel-group > p { margin: 2px 0 var(--s2); }
+.panel-group > ul { list-style: none; margin: 0 0 var(--s2); padding: 0; border: var(--bw) solid var(--line); border-radius: var(--r-md); overflow: hidden; }
+.panel-group > ul > li { display: flex; align-items: center; gap: var(--s2); min-height: 44px; padding: 4px 10px; }
+.panel-group > ul > li + li { border-top: 1px solid var(--bg-3); }
+.panel-group > ul > li:hover, .panel-group > ul > li.is-picked { background: var(--bg-hover); }
+.panel-group input { flex: none; width: 16px; height: 16px; margin: 0; color-scheme: dark; accent-color: var(--amber); cursor: pointer; }
+.panel-group input:disabled { cursor: default; }
+.panel-open { flex: 1; min-width: 0; display: grid; gap: 1px; padding: 4px; border: 0; border-radius: 6px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.panel-open b, .cost-name b { font-weight: 550; }
+.panel-open > *, .cost-name > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.panel-open .muted, .cost-name .muted { font-size: var(--fs-xs); }
+.panel-tag { flex: none; padding: 2px 9px; border-radius: 8px; background: var(--bg-3); color: var(--text-2); font-size: var(--fs-xs); }
+.cost-totals { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s6); margin: var(--s3) 0 var(--s2); }
+.cost-totals p { margin: 0; }
+.cost-totals b { display: block; font-size: calc(28px * var(--font-scale)); font-weight: 650; letter-spacing: -0.02em; color: var(--amber); font-variant-numeric: tabular-nums; }
+.cost-row { flex: 1; min-width: 0; display: grid; grid-template-columns: 16px minmax(0, 1.2fr) minmax(40px, 1fr) 58px; align-items: center; gap: var(--s3); min-height: 44px; padding: 4px 12px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.cost-row:focus-visible, .panel-open:focus-visible { outline-offset: -2px; }
+.cost-row svg { color: var(--amber); }
+.cost-name { display: grid; gap: 1px; min-width: 0; }
+.cost-bar { height: 8px; border-radius: 4px; background: var(--bg-3); overflow: hidden; }
+.cost-bar i { display: block; height: 100%; border-radius: 4px; background: var(--amber); }
+.cost-n { text-align: right; font-variant-numeric: tabular-nums; }
+.cost-mark { color: var(--amber); flex: none; }
+.facts-wide div { grid-template-columns: 92px 1fr; }
+.shell.is-panel #legend-slot { display: none; }
+
+.confirm { width: min(560px, 90vw); padding: var(--s5); border: var(--bw) solid var(--line-strong); border-radius: var(--r-lg); background: var(--bg-1); color: var(--text-2); font-size: var(--fs-sm); }
+.confirm::backdrop { background: rgba(0, 0, 0, 0.6); }
+.confirm h2 { margin: 0; font-size: var(--fs-lg); color: var(--text); }
+.confirm p b { color: var(--text); }
+.confirm pre { margin: 0; max-height: 40vh; overflow: auto; padding: var(--s3); border: var(--bw) solid var(--line); border-radius: var(--r-md); background: var(--bg); color: var(--text); font-family: var(--font-mono); font-size: var(--fs-xs); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.confirm-row { display: flex; justify-content: flex-end; gap: var(--s2); margin-top: var(--s4); }
+
+.bee-card { position: absolute; z-index: 1; padding: 11px 14px 12px; border: var(--bw) solid #8a6420; border-radius: 12px; background: #120c05; color: #f3ead2; font-size: var(--fs-sm); pointer-events: none; }
+.bee-card strong { font-weight: 650; }
+.bee-card dl { display: grid; gap: 3px; margin: 7px 0 0; }
+.bee-card dl div { display: grid; grid-template-columns: 62px 1fr; gap: var(--s2); }
+.bee-card dt { color: #b9ab88; }
+.bee-card dd { margin: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.bee-held { position: absolute; z-index: 1; width: 52px; height: 52px; margin: -26px 0 0 -26px; border: var(--bw-strong) solid #fff6d2; border-radius: 50%; outline: 1.5px solid #2a1200; pointer-events: none; }
+.bee-buttons button { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (max-width: 1140px) {
+  .panel-view { --head: 102px; }
+  .panel-group { scroll-margin-top: 102px; }
+}
+/* The smallest windows: narrower side panes, so that the middle keeps room for its buttons */
+@media (max-width: 1000px) {
+  .shell { grid-template-columns: 228px minmax(0, 1fr) 268px; }
+}

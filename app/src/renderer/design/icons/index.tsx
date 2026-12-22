@@ -3,9 +3,18 @@ import type { ReactNode, SVGProps } from 'react';
 
 export type IconName =
   | 'hive' | 'folder' | 'folder-open' | 'file' | 'note' | 'memory' | 'index' | 'settings' | 'skill'
-  | 'agent' | 'claude-md' | 'collapsed' | 'link' | 'chevron' | 'search' | 'clock' | 'eye' | 'graph' | 'layers' | 'cell';
+  | 'agent' | 'claude-md' | 'collapsed' | 'link' | 'chevron' | 'search' | 'clock' | 'eye' | 'graph' | 'layers' | 'cell' | 'fit' | 'plus' | 'minus'
+  | 'sound-on' | 'sound-off' | 'refresh' | 'expand' | 'shrink';
 
 const P: Record<IconName, ReactNode> = {
+  fit: <path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15M12 8.2l3.3 1.9v3.8L12 15.8l-3.3-1.9v-3.8Z" />,
+  'sound-on': <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5ZM15.5 9a4.2 4.2 0 0 1 0 6M18 6.3a8 8 0 0 1 0 11.4" />,
+  'sound-off': <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5ZM16 9.5l5 5M21 9.5l-5 5" />,
+  refresh: <path d="M20 12a8 8 0 0 1-14.3 4.9M4 12a8 8 0 0 1 14.3-4.9M18.6 3.2v4h-4M5.4 20.8v-4h4" />,
+  expand: <path d="M14.5 4H20v5.5M20 4l-6.5 6.5M9.5 20H4v-5.5M4 20l6.5-6.5" />,
+  shrink: <path d="M19 10.5h-5.5V5M13.5 10.5 20 4M5 13.5h5.5V19M10.5 13.5 4 20" />,
+  plus: <path d="M12 5.5v13M5.5 12h13" />,
+  minus: <path d="M5.5 12h13" />,
   cell: <path d="M12 3 19.8 7.5v9L12 21l-7.8-4.5v-9Z" />,
   hive: (
     <>

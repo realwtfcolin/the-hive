@@ -1,10 +1,13 @@
 // Settings dialog: font scale, reduce motion, and the permanent local-only note.
 import { useEffect, useRef, useState } from 'react';
+import { useDialogSound } from '../sound/sound';
+import { SoundSettingsRows } from './SoundControls';
 import { loadSettings, saveSettings, type Settings as S } from './settings-model';
 
 export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const [s, setS] = useState<S>(loadSettings);
   const ref = useRef<HTMLDivElement>(null);
+  useDialogSound();
   useEffect(() => {
     ref.current?.querySelector<HTMLElement>('input,button')?.focus();
     const h = (e: KeyboardEvent): void => {
@@ -37,10 +40,11 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
           <span>Reduce motion</span>
           <input type="checkbox" checked={s.reduceMotion} onChange={(e) => update({ reduceMotion: e.target.checked })} />
         </label>
+        <SoundSettingsRows />
         <p className="local-note">
-          The Hive is local only. It reads your folders, never changes them, and sends nothing over the network.
+          The Hive is local only. It reads your folders and sends nothing over the network. It changes nothing in them, except one line in Claude/notes/Tasks.md when you queue a fix and confirm it.
         </p>
-        <button type="button" className="chip" onClick={onClose}>Close</button>
+        <button type="button" className="chip" data-sound="none" onClick={onClose}>Close</button>
       </div>
     </div>
   );

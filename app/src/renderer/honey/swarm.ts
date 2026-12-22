@@ -47,18 +47,20 @@ const inside = (home: string, rel: string): boolean => !home || rel === home || 
 
 export class Swarm {
   readonly bees = new Map<string, Bee>();
+  held: string | null = null; // this one stands still, somebody is looking at it
   private changes: Array<{ rel: string; at: number }> = [];
   private recent = new Map<string, number>(); // files agents had in hand lately
   private visits = 0;
 
   /** Bees at work, without the ones flying off. */
-  count(): { all: number; agents: number } {
+  count(): { all: number; agents: number; ids: string[] } {
     const here = [...this.bees.values()].filter((b) => !b.leaving);
-    return { all: here.length, agents: here.filter((b) => b.agent).length };
+    return { all: here.length, agents: here.filter((b) => b.agent).length, ids: here.map((b) => b.id).sort() };
   }
 
   /** Pictures a second the bees need now. */
   pace(): number {
+    if (this.held) return this.bees.size > 1 ? 30 : 10;
     if (!this.bees.size) return this.changes.length ? 10 : 0;
     return [...this.bees.values()].every((b) => b.landed) ? 10 : 30;
   }
@@ -133,7 +135,7 @@ export class Swarm {
     const seated = new Map<HexCell, Bee[]>();
     for (const b of [...this.bees.values()].sort((p, q) => (p.id < q.id ? -1 : 1))) {
       const g = b.leaving ? { cell: null, act: 'roam' as const } : this.goal(b, map, now);
-      if (b.leaving && (still || Number.isNaN(b.x) || b.y < top + 10 / k)) {
+      if (b.leaving && b.id !== this.held && (still || Number.isNaN(b.x) || b.y < top + 10 / k)) {
         this.bees.delete(b.id);
         continue;
       }
@@ -142,6 +144,10 @@ export class Swarm {
     }
 
     for (const [b, g] of goals) {
+      if (b.id === this.held && !Number.isNaN(b.x)) {
+        [b.vx, b.vy] = [0, 0];
+        continue;
+      }
       if (Number.isNaN(b.x)) [b.x, b.y] = [view.x + ((b.seed - 0.5) * w) / k, top]; // flies in from above
       let [tx, ty] = [b.x + ((b.seed - 0.5) * 200) / k, top - 40 / k];
       let [cx, cy] = [tx, ty];

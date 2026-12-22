@@ -1,7 +1,8 @@
-import { ipcMain, shell } from 'electron';
+import { app, ipcMain, shell } from 'electron';
 import { AgentWatch } from './agents';
 import { ChangeHub } from './changes';
-import { listFileInfo } from './core/sizes';
+import { HeatLog } from './heat';
+import { registerPanels } from './ipc-panels';
 import { SearchService } from './search-service';
 import type { SearchFilters, SortKey } from './core/search';
 import { openOrReveal, readPreview } from './core/preview';
@@ -32,22 +33,35 @@ export function registerIpc(appData: AppData, onChange: () => void = () => undef
   });
 
   // Preview: project id + relative path only. Main resolves and refuses anything outside the root.
-  const rootOf = (projectId: unknown): string => {
+  const projectOf = (projectId: unknown): ProjectRoot => {
     const p = known.find((k) => k.id === projectId);
     if (!p) throw new Error('unknown project');
-    return p.rootPath;
+    return p;
   };
+  const rootOf = (projectId: unknown): string => projectOf(projectId).rootPath;
+  registerPanels(projectOf);
   // Changes (R9): the hub watches one project at a time and pushes events to the window that asked.
   let target: Electron.WebContents | null = null;
+  let heat: { root: string; log: HeatLog } | null = null; // changes per file, for the heat map
+  const heatFor = (root: string): HeatLog => {
+    if (heat?.root !== root) {
+      void heat?.log.save();
+      heat = { root, log: new HeatLog(root, appData) };
+    }
+    return heat.log;
+  };
   const hub = new ChangeHub(appData, (item) => {
     onChange();
+    void heat?.log.note(item);
     if (target && !target.isDestroyed()) target.send('changes:event', item);
   }, () => {
     if (target && !target.isDestroyed()) target.send('tree:changed');
   });
   ipcMain.handle('changes:start', (e, projectId: unknown) => {
     target = e.sender;
-    return hub.start(rootOf(projectId));
+    const root = rootOf(projectId);
+    heatFor(root);
+    return hub.start(root);
   });
   // Agents (V1.3.0): who is working on which file. One watch at a time, for the folder on the map.
   let agents: AgentWatch | null = null;
@@ -59,7 +73,8 @@ export function registerIpc(appData: AppData, onChange: () => void = () => undef
     });
     agents.start();
   });
-  ipcMain.handle('changes:sizes', (_e, projectId: unknown) => listFileInfo(rootOf(projectId)));
+  ipcMain.handle('heat:get', (_e, projectId: unknown) => heatFor(rootOf(projectId)).get());
+  app.on('before-quit', () => void heat?.log.save());
 
   // Search (R10): index per project, built on demand; queries run in main and return only paths + snippets.
   const searcher = new SearchService();

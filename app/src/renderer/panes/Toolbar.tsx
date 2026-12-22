@@ -2,6 +2,8 @@
 import type { TreeResult } from '../app/types';
 import { Icon } from '../design/icons';
 import { useSensitive } from './Redact';
+import { SoundMute } from './SoundControls';
+import { FullscreenButton, RefreshButton, RefreshNote } from './WindowButtons';
 
 interface Props {
   version: string;
@@ -20,6 +22,7 @@ export function Toolbar({ version, result, loading, onSettings }: Props) {
         <span className="brand-version">{version}</span>
       </div>
 
+      <RefreshNote />
       <div className="stats" aria-live="polite">
         {loading ? (
           <span className="muted">Reading folders…</span>
@@ -39,10 +42,15 @@ export function Toolbar({ version, result, loading, onSettings }: Props) {
         >
           <Icon name="eye" size={14} /> {revealAll ? 'Secrets shown' : 'Secrets hidden'}
         </button>
-        <button type="button" className="chip" onClick={onSettings}>Settings</button>
-        <span className="readonly" title="The Hive never writes to the folders it shows">
+        <button type="button" className="chip" data-sound="none" onClick={onSettings}>Settings</button>
+        <span className="readonly" title="The Hive never changes your files. Only a fix you queue and confirm adds one line to Claude/notes/Tasks.md">
           <Icon name="eye" size={14} /> Read-only
         </span>
+      </div>
+      <div className="bar-btns" role="group" aria-label="Window">
+        <SoundMute />
+        <RefreshButton />
+        <FullscreenButton />
       </div>
     </header>
   );

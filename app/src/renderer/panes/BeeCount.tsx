@@ -5,6 +5,7 @@ import { putBee } from '../honey/bee-art';
 export interface Bees {
   all: number;
   agents: number;
+  ids: string[];
 }
 const many = (n: number, one: string, more: string): string => `${n} ${n === 1 ? one : more}`;
 

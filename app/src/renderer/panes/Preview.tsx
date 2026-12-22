@@ -1,12 +1,14 @@
 // Right-hand preview: rendered markdown or raw text, frontmatter chips, links, backlinks, metadata, open/reveal.
 // Read-only: the only things it asks main for are "read this file" and "open/reveal this file".
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useOnRefresh } from '../app/refresh';
 import type { PreviewData, ProjectRoot } from '../app/types';
 import { Icon } from '../design/icons';
 import { Markdown } from './Markdown';
 import { Redact, useFileState, useSensitive } from './Redact';
 import { fillForRel, lookForRel } from '../honey/looks';
 import { artFor } from '../honey/tile-art';
+import { play } from '../sound/sound';
 import { TileIcon } from './TileIcon';
 import type { Row } from './tree-model';
 
@@ -59,6 +61,16 @@ export function Preview({ row, project }: { row: Row | null; project: ProjectRoo
     };
   }, [rel, project]);
 
+  const shownRel = useRef(rel);
+  shownRel.current = rel;
+  useOnRefresh(async () => {
+    if (!rel || !project) return;
+    const d = await window.hive.readPreview(project.id, rel);
+    if (shownRel.current !== rel) return; // another file was opened meanwhile
+    setData(d);
+    setNote('');
+  });
+
   const go = useCallback(
     (to: string) => {
       setTrail((t) => (rel ? [...t, rel] : t));
@@ -75,6 +87,7 @@ export function Preview({ row, project }: { row: Row | null; project: ProjectRoo
     if (!project) return;
     const msg = await window.hive.openFile(project.id, target, mode);
     setNote(msg);
+    if (msg) play('error');
   };
 
   if (!row) {

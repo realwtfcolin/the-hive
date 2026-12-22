@@ -17,7 +17,7 @@ const PREVIEW =
   "(() => { const p = document.querySelector('aside.preview'); return { title: p?.querySelector('.preview-title')?.innerText ?? '', body: (p?.querySelector('.preview-body')?.innerText ?? '').slice(0, 300) }; })()";
 
 // R11: axe-core plus a keyboard-only pass (real key events, no mouse) over the running window.
-const PANES = ['.toolbar', '.tree', '.view-toggle', '.hex-legend', 'aside.preview'];
+const PANES = ['.toolbar', '.tree', '.view-toggle', '.map-tools', '.bee-buttons', '.hex-legend', 'aside.preview'];
 const PANE_OF = `JSON.stringify(${JSON.stringify(PANES)}.find((s) => document.activeElement?.closest(s)) ?? null)`;
 const DIALOG = "!!document.querySelector('[role=dialog]')";
 
@@ -69,10 +69,98 @@ async function accessibility(win: BrowserWindow, js: (code: string) => Promise<a
 export function runSmoke(win: BrowserWindow, appData: AppData): void {
   // A smoke window often sits behind other windows: keep animation frames (and rAF-aligned pointer events) running.
   win.webContents.setBackgroundThrottling(false);
+  win.webContents.setAudioMuted(true); // nobody asked for sounds here
   // R5 fix: the smoke drives the pointer with synthetic input events. A REAL mouse resting over this window (the user's own, while the check runs) also hovers sections and
   // fought the test ("probe comb 2, pointer landed on comb 26", comb 26 already lit before the test moved anything). In smoke mode the window ignores the real mouse.
   win.setIgnoreMouseEvents(true);
   win.webContents.once('did-finish-load', () => void drive(win, appData));
+}
+
+/** V1.4.0: turn the wheel far out, use the fit button, open the heat map. */
+async function zoomAndHeat(js: (code: string) => Promise<any>, shot: (name: string) => Promise<void>): Promise<Record<string, unknown>> { // eslint-disable-line @typescript-eslint/no-explicit-any
+  const scale = async (): Promise<number> => (await js(MAP_STATE)).scale;
+  const press = (label: string): Promise<unknown> => js(`[...document.querySelectorAll('.map-tools button, .view-toggle button')].find((b) => (b.ariaLabel ?? b.textContent) === '${label}').click()`);
+  const home = await scale();
+  await js("{ const c = document.querySelector('canvas.honeycomb'); for (let i = 0; i < 60; i++) c.dispatchEvent(new WheelEvent('wheel', { deltaY: 400, clientX: 700, clientY: 300, bubbles: true, cancelable: true })); }");
+  await wait(500);
+  const far = await scale();
+  await shot(`${VERSION_LABEL}-zoomed-out.png`);
+  await press('Fit the whole hive in view');
+  await wait(900);
+  const fitted = await scale();
+  await press('Heat map');
+  await wait(1500);
+  const legend = await js("document.querySelector('.heat-legend')?.innerText ?? ''");
+  await shot(`${VERSION_LABEL}-heat-map.png`);
+  await press('Hexes');
+  await wait(300);
+  return { home, far, fitted, legend };
+}
+
+/** V1.5.0: the card of a bee (by keyboard) and the two views. Never asks for a fix: that would write to the real vault. */
+async function beesAndPanels(js: (code: string) => Promise<any>, shot: (name: string) => Promise<void>): Promise<Record<string, unknown>> { // eslint-disable-line @typescript-eslint/no-explicit-any
+  const press = (label: string): Promise<unknown> => js(`[...document.querySelectorAll('.view-toggle button')].find((b) => b.textContent === '${label}').click()`);
+  await js("document.querySelector('.bee-buttons button')?.focus()");
+  await wait(700);
+  const card = await js("document.querySelector('.bee-card')?.innerText ?? ''");
+  await shot(`${VERSION_LABEL}-bee-card.png`);
+  await js('document.activeElement?.blur()');
+  await press('Context');
+  await wait(1500);
+  const cost = await js("document.querySelector('.panel-view')?.innerText.slice(0, 400) ?? ''");
+  await js("document.querySelector('.place-1 button')?.click()");
+  await wait(1200);
+  const read = await js("document.querySelector('aside.preview .md-pre')?.innerText.length ?? 0");
+  await shot(`${VERSION_LABEL}-podium-every-session.png`);
+  const places = await js("[...document.querySelectorAll('.panel-group')].map((g) => [g.querySelectorAll('.place').length, g.querySelectorAll('.runner').length])");
+  await js("document.querySelectorAll('.panel-group')[1]?.scrollIntoView()");
+  await wait(500);
+  await shot(`${VERSION_LABEL}-podium-when-used.png`);
+  await js("{ const b = [...document.querySelectorAll('.ranking-more')].at(-1); b?.focus(); b?.click(); }");
+  await wait(600);
+  const more = await js("[document.querySelectorAll('.cost-more .cost-row').length, document.querySelector('.cost-more').contains(document.activeElement)]");
+  await shot(`${VERSION_LABEL}-podium-more.png`);
+  await js("document.querySelector('.cost-more .chip').click()");
+  await wait(200);
+  const shut = await js("!document.querySelector('.cost-more') && document.activeElement.className.includes('ranking-more')");
+  await press('Problems');
+  await wait(2500);
+  const problems = await js("document.querySelector('.panel-view')?.innerText.slice(0, 400) ?? ''");
+  await shot(`${VERSION_LABEL}-problems.png`);
+  const refused = await js('window.hive.projects().then((l) => window.hive.queueFix((l.find((p) => p.kind === "vault") ?? l[0]).id, [], "")).then((r) => r.ok === false)');
+  await press('Hexes');
+  await wait(300);
+  return { card, cost, places, more, shut, read, problems, refused };
+}
+
+/** V1.5.1: refresh by button and F5 without reloading the window, full screen by F11 and button. */
+async function topBar(win: BrowserWindow, js: (code: string) => Promise<any>, shot: (name: string) => Promise<void>): Promise<Record<string, unknown>> { // eslint-disable-line @typescript-eslint/no-explicit-any
+  const key = (keyCode: string): void => {
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode });
+    win.webContents.sendInputEvent({ type: 'keyUp', keyCode });
+  };
+  const press = (label: string): Promise<unknown> => js(`document.querySelector('.bar-btns [aria-label="${label}"]').click()`);
+  const note = (): Promise<string> => js("document.querySelector('.refresh-note').textContent");
+  const escaped = win.isFullScreen(); // Escape was pressed before this
+  await js('window.__same = true');
+  await press('Refresh');
+  await wait(100);
+  const busy = await js("document.querySelector('.bar-btns [aria-label=Refresh]').getAttribute('aria-busy')");
+  await wait(1800);
+  const byButton = await note();
+  await shot(`${VERSION_LABEL}-topbar.png`);
+  await wait(3500);
+  const cleared = await note();
+  key('F5');
+  await wait(1800);
+  const byKey = await note();
+  key('F11');
+  await wait(1200);
+  const off = { full: win.isFullScreen(), button: await js("document.querySelector('.bar-btns button:last-child').ariaLabel") };
+  await press('Full screen');
+  await wait(1200);
+  const on = { full: win.isFullScreen(), button: await js("document.querySelector('.bar-btns button:last-child').ariaLabel") };
+  return { escaped, busy, byButton, cleared, byKey, off, on, same: await js('window.__same === true') };
 }
 
 async function drive(win: BrowserWindow, appData: AppData): Promise<void> {
@@ -84,7 +172,8 @@ async function drive(win: BrowserWindow, appData: AppData): Promise<void> {
     const text = await js('document.body.innerText');
     const csp = await js("document.querySelector('meta[http-equiv=\"Content-Security-Policy\"]')?.content || ''");
     const api = await js('typeof window.hive + ":" + typeof window.require');
-    result = { version: VERSION_LABEL, title: win.getTitle(), text, csp, api };
+    const full = win.isFullScreen();
+    result = { full, version: VERSION_LABEL, title: win.getTitle(), text, csp, api };
 
     // R12: wait for the whole-vault map, then click a real note hex.
     for (let i = 0; i < 180 && !(await js("document.querySelector('canvas.honeycomb')?.dataset.ready === '1'")); i++) await wait(500);
@@ -148,7 +237,8 @@ async function drive(win: BrowserWindow, appData: AppData): Promise<void> {
       }
       treeAfterEsc = await js(TREE_ROWS);
     }
-    result.r12 = { tabsBar, before, legend, bees, probe, hovered, after, left, preview, out, escVia, treeRows: JSON.parse(treeBefore).length, treeSameAfterClick: treeBefore === treeAfterClick, treeSameAfterEsc: treeBefore === treeAfterEsc };
+    result.r12 = { v14: await zoomAndHeat(js, shot), v15: await beesAndPanels(js, shot), tabsBar, before, legend, bees, probe, hovered, after, left, preview, out, escVia, treeRows: JSON.parse(treeBefore).length, treeSameAfterClick: treeBefore === treeAfterClick, treeSameAfterEsc: treeBefore === treeAfterEsc };
+    result.v151 = await topBar(win, js, shot);
     result.r11 = await accessibility(win, js);
     result.blocked = blocked.length;
   } catch (err) {

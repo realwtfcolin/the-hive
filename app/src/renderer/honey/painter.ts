@@ -1,13 +1,16 @@
 // Runs the map's animation. Three layers are kept in off-screen canvases and repainted only when they change: the hive behind
-// the map, the tiles, and the names. What moves is drawn between them: a falling drop, the glow of activity, single
+// the map, the tiles, and the names. What moves is drawn between them: a falling drop, the borders of changed files, single
 // tiles that light up and fade, the hovered tile and the bees. Nothing runs while the map is still, and nothing runs while the window is hidden.
 import type { AgentWork, ChangeItem } from '../app/types';
-import type { HexCell } from '../panes/honeycomb-layout';
+import type { Box, HexCell } from '../panes/honeycomb-layout';
 import { Activity } from './activity';
 import { drawBackground } from './background';
 import { drawBees, Drifters } from './bee-art';
+import { BeeCatcher, type HeldBee } from './bee-catch';
 import { drawCurtain, drawDrop } from './drips';
-import { drawGlow } from './glow';
+import { drawHeat, spreadHeat, toGrey, type Heat } from './heat';
+import { clampView, fitView, zoomRange } from './limits';
+import { drawRings } from './rings';
 import { drawHover, drawSelected, drawText, drawTiles, sectionOutline, whereIs, type Morph, type Scene, type Shot, type View } from './scene';
 import { Swarm } from './swarm';
 import { Twinkles } from './twinkle';
@@ -19,7 +22,6 @@ const QUIET_MS = 100; // time between two pictures while only the soft lights mo
 const SETTLE_MS = 2_600; // the slosh under a resting pointer fades out over this time
 const GROW_MS = 800;
 const MORPH_MS = 900;
-const FADE_TICK_MS = 2_000; // a glow that only fades is redrawn this often
 const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
 
 /** Reduced motion, from Windows or from the app's own Settings switch. */
@@ -43,6 +45,7 @@ export class Painter {
   private morph: (Morph & { t0: number; many: boolean }) | null = null;
   private readonly twinkles = new Twinkles();
   private readonly swarm = new Swarm();
+  private readonly catcher = new BeeCatcher((b) => this.onHeld(b));
   private readonly drifters = new Drifters();
   private beesAt = 0; // last time the bees moved
   private told = '';
@@ -62,11 +65,16 @@ export class Painter {
   private dropAt = 0;
   private growAt = -1; // -1 = not started, 0 = done
   private readonly timer: number;
-  private readonly fader: number;
+  private counts: ReadonlyArray<readonly [string, number]> | null = null; // the heat map is on
+  private warm: Heat | null = null;
+  private readonly spare = document.createElement('canvas');
+  private limit = 0;
 
   constructor(
     private readonly el: HTMLCanvasElement,
-    private readonly onBees: (n: { all: number; agents: number }) => void = () => undefined,
+    private readonly onBees: (n: { all: number; agents: number; ids: string[] }) => void = () => undefined,
+    private readonly onLimit: (limit: number) => void = () => undefined, // -1 = as far out as it goes, 1 = as far in
+    private readonly onHeld: (bee: HeldBee | null) => void = () => undefined,
   ) {
     this.timer = window.setInterval(() => {
       if (!this.scene || !this.awake() || reducedMotion()) return;
@@ -74,9 +82,6 @@ export class Painter {
       this.drops++;
       this.wake();
     }, DROP_EVERY_MS);
-    this.fader = window.setInterval(() => {
-      if (this.activity.active && document.visibilityState === 'visible') this.wake();
-    }, FADE_TICK_MS);
     window.addEventListener('blur', this.rest);
     window.addEventListener('focus', this.rest);
     document.addEventListener('visibilitychange', this.rest);
@@ -84,7 +89,6 @@ export class Painter {
 
   destroy(): void {
     clearInterval(this.timer);
-    clearInterval(this.fader);
     clearTimeout(this.quiet);
     cancelAnimationFrame(this.raf);
     window.removeEventListener('blur', this.rest);
@@ -102,10 +106,35 @@ export class Painter {
     this.wake();
   };
 
-  /** A file was written, added, renamed or deleted: let it glow. */
+  /** A file was written, added, renamed or deleted: show it. */
   noteChange(item: ChangeItem): void {
     this.swarm.noteChange(item, Date.now());
     if (this.activity.note(item, performance.now())) this.wake();
+  }
+
+  /** Changes per file for the heat map, or null for the normal map. */
+  setHeat(counts: ReadonlyArray<readonly [string, number]> | null): void {
+    this.counts = counts;
+    this.warm = counts && this.scene ? spreadHeat(this.scene.map, counts) : null;
+    this.repaint();
+  }
+
+  /** Where the view is going, or where it is. */
+  get aim(): View {
+    return this.tween?.to ?? this.view;
+  }
+  /** The whole structure, with a little room above it for the buttons at the top of the map. */
+  get bounds(): Box | null {
+    const b = this.scene?.place.bounds;
+    return b ? { ...b, y0: b.y0 - (b.y1 - b.y0) * 0.05 } : null;
+  }
+  /** Works out the view that shows everything. */
+  fit(): View {
+    if (this.bounds && this.w) this.home = fitView(this.bounds, this.w, this.h);
+    return this.home;
+  }
+  private inside(v: View): View {
+    return this.bounds ? clampView(v, this.bounds, this.w, this.h) : v;
   }
 
   /** Which Claude Code agents are working, and on what. */
@@ -114,15 +143,26 @@ export class Painter {
     this.wake();
   }
 
+  /** Where the pointer is on the map, to catch a bee with. */
+  point(p: { x: number; y: number } | null): void {
+    this.catcher.point(p, Date.now());
+    if (this.swarm.bees.size) this.wake();
+  }
+  /** Keyboard: hold a bee. */
+  holdBee(id: string | null): void {
+    this.catcher.focus(id);
+    this.wake();
+  }
+
   /** What the map is doing, for the ui-smoke. */
-  state(): { glowing: string[]; breathing: boolean; moving: boolean; twinkling: number; bees: Array<{ id: string; x: number; y: number; busy: boolean; landed: boolean; leaving: boolean }> } {
+  state(): { glowing: string[]; ringing: boolean; moving: boolean; twinkling: number; bees: Array<{ id: string; x: number; y: number; busy: boolean; landed: boolean; leaving: boolean; sx: number; sy: number }> } {
     const now = performance.now();
     return {
       glowing: this.scene ? this.activity.spots(this.scene.map, now).map((p) => (p.gone ? `deleted in ${p.cell.rel}` : p.cell.rel)) : [],
-      breathing: this.activity.breathing(now) && !reducedMotion(),
+      ringing: this.activity.active && !reducedMotion(),
       moving: !!this.morph,
       twinkling: this.twinkles.count,
-      bees: [...this.swarm.bees.values()].map(({ id, x, y, busy, landed, leaving }) => ({ id, x, y, busy, landed, leaving })),
+      bees: [...this.swarm.bees.values()].map(({ id, x, y, busy, landed, leaving }) => ({ id, x, y, busy, landed, leaving, sx: (x - this.view.x) * this.view.k + this.w / 2, sy: (y - this.view.y) * this.view.k + this.h / 2 })),
     };
   }
 
@@ -139,6 +179,7 @@ export class Painter {
       this.morph = { from, gone, t: 0, settle: 0, t0: performance.now(), many: moved > s.map.cells.length * 0.1 };
     } else this.morph = null;
     this.scene = s;
+    this.warm = this.counts ? spreadHeat(s.map, this.counts) : null;
     this.heat.clear();
     this.twinkles.clear();
     this.hover = null;
@@ -168,11 +209,12 @@ export class Painter {
   /** Jump to a view (pan, wheel, refit) and stop any running zoom. */
   show(v: View): void {
     this.tween = null;
-    this.view = v;
+    this.view = this.inside(v);
     this.repaint();
   }
 
-  zoomTo(to: View): void {
+  zoomTo(target: View): void {
+    const to = this.inside(target);
     if (reducedMotion()) return this.show(to);
     this.tween = { from: { ...this.view }, to, t0: performance.now() };
     this.repaint();
@@ -219,8 +261,8 @@ export class Painter {
     if (!g || !this.scene || !this.w || !this.h) return;
     const still = reducedMotion();
     const dropping = !!this.dropAt && !still && now - this.dropAt < DROP_MS;
-    const breathing = !still && this.activity.breathing(now);
-    if ((dropping || breathing || this.swarm.pace() === 30) && !this.dirty && !this.heat.size && !this.hover && now - this.last < 30) return this.wake(); // light, glow or bees alone: 30 fps
+    const ringing = this.activity.active && !still;
+    if ((dropping || ringing || this.swarm.pace() === 30) && !this.dirty && !this.heat.size && !this.hover && now - this.last < 30) return this.wake(); // drop, borders or bees alone: 30 fps
     const dt = Math.min(50, now - this.last);
     this.last = now;
     if (!dropping) this.dropAt = 0;
@@ -273,36 +315,48 @@ export class Painter {
       const back = this.begin(this.back);
       drawBackground(back, w, h, (v.x - home.x) * home.k, (v.y - home.y) * home.k, v.k / home.k);
       drawCurtain(back, w, this.dpr);
-      drawTiles(this.begin(this.tiles), this.scene, shot);
-      drawText(this.begin(this.text), this.scene, shot);
+      const [tiles, text] = [this.begin(this.tiles), this.begin(this.text)];
+      drawTiles(tiles, this.scene, shot);
+      drawText(text, this.scene, shot);
+      if (this.warm) {
+        toGrey(back, this.spare, 0.62);
+        toGrey(tiles, this.spare, 0.86);
+        if (grow === Infinity) drawHeat(tiles, this.scene, shot, this.warm);
+        toGrey(text, this.spare, 1);
+      }
     }
     const twinkling = !still && grow === Infinity && this.awake();
     if (twinkling) this.twinkles.step(this.scene, shot, now);
     else this.twinkles.clear();
     const layer = (img: HTMLCanvasElement): void => g.drawImage(img, 0, 0, this.w, this.h);
     if (twinkling) this.drifters.step(now, this.w, this.h);
+    this.catcher.step(this.swarm, this.view, this.w, this.h, Date.now());
     if (grow === Infinity) this.swarm.step(this.scene.map, this.view, this.w, this.h, Date.now(), Math.min(120, now - this.beesAt), still);
     this.beesAt = now;
     this.begin(this.el);
     layer(this.back);
-    if (dropping) drawDrop(g, this.h, (now - this.dropAt) / DROP_MS, this.drops);
+    if (dropping && !this.warm) drawDrop(g, this.h, (now - this.dropAt) / DROP_MS, this.drops);
     this.drifters.draw(g, this.w, this.dpr, now);
     layer(this.tiles);
     this.twinkles.draw(g, this.scene, shot, now);
-    if (this.activity.active) drawGlow(g, this.scene, shot, this.activity.spots(this.scene.map, now), breathing ? 0.5 + 0.5 * Math.sin(now / 420) : 1);
+    if (this.activity.active) drawRings(g, this.scene, shot, this.activity.spots(this.scene.map, now), now, still);
     drawSelected(g, this.scene, shot);
-    drawHover(g, this.scene, shot, this.heat, this.section, calm, still, now);
+    drawHover(g, this.scene, shot, this.heat, this.section, calm, still, now, !!this.warm);
     drawBees(g, this.swarm, this.view, this.w, this.h, this.dpr, now, still);
     layer(this.text);
     this.el.dataset.scale = this.view.k.toFixed(5);
 
+    const [lo, hi] = this.bounds ? zoomRange(this.bounds, this.w, this.h) : [0, Infinity];
+    const limit = this.view.k <= lo * 1.001 ? -1 : this.view.k >= hi * 0.999 ? 1 : 0;
+    if (limit !== this.limit) this.onLimit((this.limit = limit));
+
     const n = this.swarm.count();
-    if (this.told !== `${n.all}/${n.agents}`) {
-      this.told = `${n.all}/${n.agents}`;
+    if (this.told !== `${n.agents}/${n.ids.join()}`) {
+      this.told = `${n.agents}/${n.ids.join()}`;
       this.onBees(n);
     }
     const pace = still ? 0 : this.swarm.pace();
-    if (pace === 30 || this.tween || this.focus !== goal || this.growAt > 0 || this.morph || lifting || dropping || breathing || (this.hover && calm > 0 && !still)) this.wake();
-    else if (this.swarm.bees.size || pace || twinkling) this.quiet = window.setTimeout(() => this.wake(), still ? 1_000 : this.drifters.flying ? 50 : QUIET_MS);
+    if (pace === 30 || this.tween || this.focus !== goal || this.growAt > 0 || this.morph || lifting || dropping || ringing || (this.hover && calm > 0 && !still)) this.wake();
+    else if (this.swarm.bees.size || pace || twinkling || this.activity.active) this.quiet = window.setTimeout(() => this.wake(), still ? 1_000 : this.drifters.flying ? 50 : QUIET_MS);
   };
 }

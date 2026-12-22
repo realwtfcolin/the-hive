@@ -1,5 +1,5 @@
 // The quiet life of the map: single tiles, picked at random all over the screen, slowly light up and fade again. Pale and
-// inside the tile, so it cannot be taken for the orange glow of activity, which also spreads around it.
+// inside the tile, so it cannot be taken for the borders of a changed file, which run outwards.
 import { HEX_SIZE, type HexCell } from '../panes/honeycomb-layout';
 import { hexTrace } from './ink';
 import { alphaOf, onScreen, pickedProject, type Scene, type Shot } from './scene';

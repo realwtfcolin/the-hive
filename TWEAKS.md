@@ -4,7 +4,7 @@ tags: [file-and-folder-visualizer, tweaks]
 updated: 2026-12-20
 ---
 
-Part of [[File and Folder Visualizer]]
+Part of [[The Hive]]
 
 # TWEAKS: File and Folder Visualizer
 
@@ -90,7 +90,7 @@ Rules: follow [[Token Efficiency Rules]]. Round contents, files and done-criteri
 
 - R12 spec, kept for reference (this replaces PLAN.md section 10 R12). The item itself is finished: see Done (2026-12-20).
   - **Honeycomb map (main view):** every folder is one honeycomb (a cluster of hexagons) and every file is one hexagon, all on one uniform hex grid. A comb grows as files are added; separate folders are separate combs placed on the same grid and linked to each other.
-  - **Links between combs:** combs join by BOTH folder nesting (child folder comb attached to its parent) AND notes linked with [[wikilinks]] (a line between the two hexagons or combs). The two kinds look different (nesting = solid, wikilink = thin accent line).
+  - **Links between combs:** combs join by BOTH folder nesting (child folder comb attached to its parent) AND notes linked with `[[wikilinks]]` (a line between the two hexagons or combs). The two kinds look different (nesting = solid, wikilink = thin accent line).
   - **Depth shading:** a file's hexagon gets lighter the deeper it sits in the folder tree (one lightness step per level, capped so text stays readable; keep the contrast check passing).
   - **Click:** clicking a hexagon zooms the map in on its comb AND opens that note's text in the side panel (the existing Preview panel, sanitized, read-only). Clicking empty space or Escape zooms back out.
   - **Show everything:** every file and folder in the vault (Colin's Dome) is on the map, not only about 6 memory files. Like Obsidian's graph, but clearer (no overlapping labels; labels only at readable zoom). Large vaults stay smooth (draw only what is on screen).
@@ -106,7 +106,7 @@ Rules: follow [[Token Efficiency Rules]]. Round contents, files and done-criteri
 - R12b spec, kept for reference. The item itself is finished: see Done (2026-12-20).
 - V0.12.1-1 (role: Builder). Do round R12b (Honeycomb merge) as written below (it follows PLAN.md section 10 R12b); run the build, the tests and the ui-smoke, record real results in `TEST_LOG.md`, and do not start the next round. Read-only on the vault, always. If a step cannot be finished, stop, say so in one plain line and do not retry (the script sends it to the Debugger once and moves on). Create no new file unless this item names it.
   - **One merged honeycomb, no lines:** remove ALL connector lines (folder-nesting lines and wikilink lines). Relationships are shown only by hexagons touching.
-  - **Tetris packing:** each folder's group of hexagons is a piece that fits wherever its shape fits on the one uniform hex grid, in any orientation (rotation allowed), so all combs merge into ONE continuous honeycomb with no gaps and no floating combs. Placement is deterministic (same vault, same layout) and stays stable when a file is added (a comb grows; others move as little as possible). A folder and its sub-folders sit next to each other where the shapes allow; notes that link each other with [[wikilinks]] are placed close when there is a choice.
+  - **Tetris packing:** each folder's group of hexagons is a piece that fits wherever its shape fits on the one uniform hex grid, in any orientation (rotation allowed), so all combs merge into ONE continuous honeycomb with no gaps and no floating combs. Placement is deterministic (same vault, same layout) and stays stable when a file is added (a comb grows; others move as little as possible). A folder and its sub-folders sit next to each other where the shapes allow; notes that link each other with `[[wikilinks]]` are placed close when there is a choice.
   - **Dividers:** a clear divider (a thicker border) between sections inside the one honeycomb, so each folder's section is easy to tell apart. The border sits on the hex edges where two different folders meet; edges inside one folder stay thin.
   - **Select a section:** hovering a section highlights the whole section (all its hexagons, dimming the rest a little); clicking selects it (stays highlighted) AND keeps the R12 behaviour: the click zooms to that comb and opens the note in the side panel. Escape or clicking empty space clears the selection and zooms out. A section label appears at readable zoom.
   - **Colour by project:** each project is one colour family: The Hive, Network Dashboard, Clip N Farm, MC Modding, Central Information Network, Claude (agents, skills, automation) and a neutral for everything else (use the project folders that exist in the vault; no hard-coded list beyond a colour table with a fallback). Inside a colour the lighter-the-deeper depth shading stays. A legend (colour, project name, file count; click a legend entry to highlight that project) sits in a corner and never covers the map.
@@ -126,6 +126,10 @@ Rules: follow [[Token Efficiency Rules]]. Round contents, files and done-criteri
   - **Done when:** (1) a test asserts each project's biggest folder is the first placed and sits inside its section, not on an edge of the group, on a fixture with enough folders to surround it; (2) a test asserts every folder shares an edge with its tree neighbor toward the center on that fixture, including a case where the biggest folder is a subfolder and a case where a big folder is two levels down; (3) `npm --prefix app run build`, `npm --prefix app test` and `npm --prefix app run smoke` pass; (4) set `app/package.json` version to 1.0.2; (5) results are in `TEST_LOG.md`.
 
 ## Done
+- **V1.5.2-1** (Builder, 2026-12-22, Opus). Context view is a token podium (top 3 with coin art, 4 to 10 as panels, More pop-up), and scrolled cards no longer show under the view switch. Tests 116/116, build and smoke PASS. See `TEST_LOG.md` V1.5.2.
+- **V1.5.1-1** (Builder, 2026-12-22, Opus). Dashboard sounds, Refresh and Full screen buttons, opens full screen. Tests 115/115, build and smoke PASS. See `TEST_LOG.md` V1.5.1.
+- **V1.5.0-1** (Builder, 2026-12-22, Opus). R1 Read-only MCP server for Claude, Context cost view, bee detail cards, Problems view that queues a Debugger task (the app's only vault write). Tests 111/111, build and smoke PASS. See `TEST_LOG.md` V1.5.0.
+- **V1.4.0-1** (Builder, 2026-12-22, Opus). R1 Zoom limits with fit and zoom buttons, Heat map view replaces the treemap, expanding rings on changed tiles and tree icons instead of glow. Tests 92/92, build and smoke PASS. See `TEST_LOG.md` V1.4.0.
 - **V1.3.0-1** (Builder, 2026-12-22, Opus). R1 Working bees: one per working Claude agent (from session transcripts, read-only), flying to its file; darker background bees; count bottom left. Tests 88/88, build and smoke PASS. See `TEST_LOG.md` V1.3.0.
 - **V1.2.1-1** (Builder, 2026-12-22, Opus). R2 File-type tile designs with a key, random twinkle instead of the shimmer wave, mixed shades per project. Tests 81/81, build and smoke PASS. See `TEST_LOG.md` V1.2.1.
 - **V1.2.0-1** (Builder, 2026-12-22, Opus). R1 Colin's look feedback: dripping-honey background and tile details, labels above the hovered tile, activity glow, live moving map, no spare hexes, connected projects; fixed a snapshot bug. Tests 79/79, build and smoke PASS. See `TEST_LOG.md` V1.2.0.

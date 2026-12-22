@@ -7,11 +7,13 @@ import { HoneycombMap } from './HoneycombMap';
 interface Props {
   root: TreeNode | null;
   projectId: string | null;
+  heat: boolean;
+  covered: boolean; // another view lies over the map
   selectedRel: string | null;
   onOpen: (cell: HexCell) => void;
 }
 
-export function Stage({ root, projectId, selectedRel, onOpen }: Props) {
+export function Stage({ root, projectId, heat, covered, selectedRel, onOpen }: Props) {
   const [links, setLinks] = useState<Array<[string, string]>>([]);
   useEffect(() => {
     if (!projectId) return;
@@ -27,8 +29,8 @@ export function Stage({ root, projectId, selectedRel, onOpen }: Props) {
   }, [projectId]);
 
   return (
-    <section className="stage" aria-label="Honeycomb map">
-      <HoneycombMap root={root} projectId={projectId} links={links} selectedRel={selectedRel} onOpen={onOpen} />
+    <section className="stage" aria-label="Honeycomb map" inert={covered}>
+      <HoneycombMap root={root} projectId={projectId} heatOn={heat} links={links} selectedRel={selectedRel} onOpen={onOpen} />
     </section>
   );
 }

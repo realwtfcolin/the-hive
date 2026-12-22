@@ -2,6 +2,7 @@
 // Every piece of note text (snippets, compare panes) goes through <Redact>.
 import { useEffect, useRef, useState } from 'react';
 import type { DuplicatePair, SearchFilters, SearchHit } from '../app/types';
+import { useDialogSound } from '../sound/sound';
 import { Redact } from './Redact';
 
 interface Props {
@@ -27,6 +28,7 @@ export function SearchPalette({ projectId, onOpen, onClose }: Props) {
   const [compare, setCompare] = useState<{ a: string; b: string; ta: string; tb: string } | null>(null);
   const [ready, setReady] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  useDialogSound();
 
   useEffect(() => {
     input.current?.focus();

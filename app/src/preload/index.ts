@@ -14,7 +14,12 @@ contextBridge.exposeInMainWorld('hive', {
   listTree: (projectId: string): Promise<unknown> => ipcRenderer.invoke('tree:list', projectId),
   readPreview: (projectId: string, rel: string): Promise<unknown> => ipcRenderer.invoke('preview:read', projectId, rel),
   startChanges: (projectId: string): Promise<unknown> => ipcRenderer.invoke('changes:start', projectId),
-  fileSizes: (projectId: string): Promise<unknown> => ipcRenderer.invoke('changes:sizes', projectId),
+  heat: (projectId: string): Promise<unknown> => ipcRenderer.invoke('heat:get', projectId),
+  problems: (projectId: string): Promise<unknown> => ipcRenderer.invoke('problems:list', projectId),
+  planFix: (projectId: string, keys: string[]): Promise<unknown> => ipcRenderer.invoke('problems:plan', projectId, keys),
+  queueFix: (projectId: string, keys: string[], line: string): Promise<unknown> => ipcRenderer.invoke('problems:queue', projectId, keys, line),
+  cost: (projectId: string): Promise<unknown> => ipcRenderer.invoke('cost:get', projectId),
+  readCost: (id: string): Promise<unknown> => ipcRenderer.invoke('cost:read', id),
   buildSearch: (projectId: string): Promise<unknown> => ipcRenderer.invoke('search:build', projectId),
   search: (projectId: string, q: string, filters: unknown, sort: string): Promise<unknown> =>
     ipcRenderer.invoke('search:query', projectId, q, filters, sort),
@@ -35,6 +40,17 @@ contextBridge.exposeInMainWorld('hive', {
     const h = (_e: unknown, list: unknown): void => cb(list);
     ipcRenderer.on('agents:now', h);
     return () => ipcRenderer.removeListener('agents:now', h);
+  },
+  toggleFullscreen: (): Promise<boolean> => ipcRenderer.invoke('window:fullscreen'),
+  onFullscreen: (cb: (on: boolean) => void): (() => void) => {
+    const h = (_e: unknown, on: boolean): void => cb(on);
+    ipcRenderer.on('window:fullscreen-changed', h);
+    return () => ipcRenderer.removeListener('window:fullscreen-changed', h);
+  },
+  onRefreshKey: (cb: () => void): (() => void) => {
+    const h = (): void => cb();
+    ipcRenderer.on('window:refresh-key', h);
+    return () => ipcRenderer.removeListener('window:refresh-key', h);
   },
   openFile: (projectId: string, rel: string, mode: 'open' | 'reveal'): Promise<string> =>
     ipcRenderer.invoke('preview:open', projectId, rel, mode),

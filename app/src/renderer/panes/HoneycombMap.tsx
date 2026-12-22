@@ -14,12 +14,21 @@ import { evolveHoneycomb } from './honeycomb-live';
 import { buildHoneycomb, cellXY, countMap, HEX_SIZE, legendEntries, type Box, type HexCell, type HoneyMap } from './honeycomb-layout';
 import { FILE_TYPES } from '../honey/file-types';
 import { plainArt } from '../honey/tile-art';
+import type { HeatData } from '../app/types';
+import { fitView, zoomRange } from '../honey/limits';
+import { HeatLegend } from './HeatLegend';
+import { MapTools } from './MapTools';
+import type { HeldBee } from '../honey/bee-catch';
+import { useOnRefresh } from '../app/refresh';
+import { hoverTile, play } from '../sound/sound';
+import { BeeButtons, BeeCard } from './BeeCard';
 import { BeeCount, type Bees } from './BeeCount';
 import { TileIcon } from './TileIcon';
 
 interface Props {
   root: TreeNode | null;
   projectId: string | null;
+  heatOn: boolean; // black and white, coloured by the number of changes
   links: Array<[string, string]>;
   selectedRel: string | null;
   onOpen: (cell: HexCell) => void;
@@ -30,7 +39,7 @@ const READ_RS = 44; // clicking a section zooms in at least until its hexes have
 declare global {
   interface Window {
     __hiveMapProbe?: () => { x: number; y: number; rel: string; comb: number; combSize: number } | null;
-    __hiveMapState?: () => { glowing: string[]; breathing: boolean; moving: boolean; twinkling: number; bees: unknown[]; tiles: Record<string, [number, number]> } | null;
+    __hiveMapState?: () => { glowing: string[]; ringing: boolean; moving: boolean; twinkling: number; bees: unknown[]; tiles: Record<string, [number, number]> } | null;
   }
 }
 
@@ -38,7 +47,7 @@ declare global {
 const isLit = (c: HexCell, hv: number, pk: number, pj: number): boolean =>
   (hv < 0 && pk < 0 ? true : c.comb === hv || c.comb === pk) && (pj < 0 || c.project === pj);
 
-export function HoneycombMap({ root, projectId, links, selectedRel, onOpen }: Props) {
+export function HoneycombMap({ root, projectId, heatOn, links, selectedRel, onOpen }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   // A change on disk is fitted into the map on screen; a new vault or new links lay it out afresh.
   const last = useRef<{ map: HoneyMap; links: Props['links']; name: string } | null>(null);
@@ -52,7 +61,7 @@ export function HoneycombMap({ root, projectId, links, selectedRel, onOpen }: Pr
   const placing = useMemo(() => (map ? place(map) : null), [map]);
   const legend = useMemo(() => (map ? legendEntries(map) : []), [map]);
   const [legendSel, setLegendSel] = useState(-1);
-  const [bees, setBees] = useState<Bees>({ all: 0, agents: 0 });
+  const [bees, setBees] = useState<Bees>({ all: 0, agents: 0, ids: [] });
 
   const [zoomed, setZoomed] = useState(false);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
@@ -62,8 +71,35 @@ export function HoneycombMap({ root, projectId, links, selectedRel, onOpen }: Pr
   const hover = useRef<HexCell | null>(null);
   const drawn = useRef<HoneyMap | null>(null);
 
-  // Whatever is written in the vault glows on the map.
+  const [limit, setLimit] = useState(0);
+  const [held, setHeld] = useState<HeldBee | null>(null);
+  const [heat, setHeat] = useState<HeatData | null>(null);
+
+  // Whatever is written in the vault shows on the map.
   useEffect(() => window.hive.onChange((item) => paint.current?.noteChange(item)), []);
+  // The heat map: read when it is switched on, and again after changes.
+  useEffect(() => {
+    if (!heatOn || !projectId) return paint.current?.setHeat(null);
+    let on = true;
+    let timer = 0;
+    const read = (): void => {
+      timer = 0;
+      window.hive.heat(projectId).then((d) => on && (setHeat(d), paint.current?.setHeat(d.counts))).catch(() => undefined);
+    };
+    read();
+    const off = window.hive.onChange(() => (timer ||= window.setTimeout(read, 400)));
+    return () => {
+      on = false;
+      clearTimeout(timer);
+      off();
+    };
+  }, [heatOn, projectId]);
+  useOnRefresh(async () => {
+    if (!heatOn || !projectId) return;
+    const d = await window.hive.heat(projectId);
+    setHeat(d);
+    paint.current?.setHeat(d.counts);
+  });
   // Every Claude Code agent at work has a bee.
   useEffect(() => {
     if (!projectId) return;
@@ -76,12 +112,8 @@ export function HoneycombMap({ root, projectId, links, selectedRel, onOpen }: Pr
   live.current = { map, placing, legendSel, onOpen };
 
   // Fit a world box into the canvas.
-  const fitTo = (b: Box, pad: number): View => {
-    const { w, h } = paint.current!;
-    const k = Math.max(0.01, Math.min(12, Math.min(w / Math.max(1, b.x1 - b.x0), h / Math.max(1, b.y1 - b.y0)) * pad));
-    return { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2, k };
-  };
-  const fitAll = (): View => (live.current.placing && paint.current ? (paint.current.home = fitTo(live.current.placing.bounds, 0.92)) : { x: 0, y: 0, k: 1 });
+  const fitTo = (b: Box, pad: number): View => fitView(b, paint.current!.w, paint.current!.h, pad);
+  const fitAll = (): View => paint.current?.fit() ?? { x: 0, y: 0, k: 1 };
   const toWorld = (sx: number, sy: number): [number, number] => {
     const { view: v, w, h } = paint.current!;
     return [(sx - w / 2) / v.k + v.x, (sy - h / 2) / v.k + v.y];
@@ -105,6 +137,12 @@ export function HoneycombMap({ root, projectId, links, selectedRel, onOpen }: Pr
     paint.current!.zoomTo(target);
   };
 
+  /** Escape, or a click beside the hive: with a sound when there is something to leave. */
+  const leave = (): void => {
+    const p = paint.current;
+    if (p && (p.picked >= 0 || p.project >= 0 || p.view.k > p.home.k * 1.25)) play('close');
+    zoomOut();
+  };
   const zoomOut = (): void => {
     if (!paint.current) return;
     paint.current.picked = paint.current.project = -1;
@@ -130,7 +168,8 @@ export function HoneycombMap({ root, projectId, links, selectedRel, onOpen }: Pr
     const cell = hitAt(sx, sy);
     const { map: m, placing: pl } = live.current;
     const p = paint.current;
-    if (!cell || !m || !pl || !p) return zoomOut();
+    if (!cell || !m || !pl || !p) return leave();
+    play('open');
     p.picked = cell.comb;
     p.project = -1;
     setLegendSel(-1);
@@ -147,6 +186,7 @@ export function HoneycombMap({ root, projectId, links, selectedRel, onOpen }: Pr
     if (cell === hover.current) return;
     const other = cell?.comb !== hover.current?.comb;
     hover.current = cell;
+    if (cell) hoverTile(cell.rel);
     publish();
     paint.current?.setHover(cell, other);
   };
@@ -155,7 +195,7 @@ export function HoneycombMap({ root, projectId, links, selectedRel, onOpen }: Pr
   useEffect(() => {
     const el = canvas.current;
     if (!el) return;
-    const p = (paint.current = new Painter(el, setBees));
+    const p = (paint.current = new Painter(el, setBees, setLimit, setHeld));
     const ro = new ResizeObserver(() => {
       const atHome = !p.w || p.view.k <= p.home.k * 1.02;
       p.resize(el.clientWidth, el.clientHeight);
@@ -220,7 +260,7 @@ export function HoneycombMap({ root, projectId, links, selectedRel, onOpen }: Pr
   // Escape clears the selection and zooms out; a probe lets the ui-smoke hover and click a real note hex.
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') zoomOut();
+      if (e.key === 'Escape') leave();
     };
     window.addEventListener('keydown', onKey);
     window.__hiveMapProbe = () => {
@@ -264,6 +304,7 @@ export function HoneycombMap({ root, projectId, links, selectedRel, onOpen }: Pr
         role="img"
         aria-label="Honeycomb map of every folder and file, coloured by project. Click a section to zoom in and preview it; Escape zooms out."
         onPointerDown={(e) => {
+          if (e.button !== 0) return;
           const [sx, sy] = local(e);
           drag.current = { sx, sy, vx: paint.current?.view.x ?? 0, vy: paint.current?.view.y ?? 0, moved: false };
           e.currentTarget.setPointerCapture(e.pointerId);
@@ -272,15 +313,20 @@ export function HoneycombMap({ root, projectId, links, selectedRel, onOpen }: Pr
           const d = drag.current;
           const [sx, sy] = local(e);
           if (!d) {
+            paint.current?.point({ x: sx, y: sy });
             setHover(hitAt(sx, sy));
             return;
           }
           if (!d.moved && Math.hypot(sx - d.sx, sy - d.sy) < 4) return;
           d.moved = true;
+          paint.current?.point(null);
           const p = paint.current;
           if (p) p.show({ ...p.view, x: d.vx - (sx - d.sx) / p.view.k, y: d.vy - (sy - d.sy) / p.view.k });
         }}
-        onPointerLeave={() => setHover(null)}
+        onPointerLeave={() => {
+          setHover(null);
+          paint.current?.point(null);
+        }}
         onPointerUp={(e) => {
           const d = drag.current;
           drag.current = null;
@@ -291,20 +337,32 @@ export function HoneycombMap({ root, projectId, links, selectedRel, onOpen }: Pr
           if (!p) return;
           const [sx, sy] = local(e);
           const [wx, wy] = toWorld(sx, sy);
-          const k = Math.max(0.01, Math.min(12, p.view.k * Math.exp(-e.deltaY * 0.0015)));
+          const [lo, hi] = p.bounds ? zoomRange(p.bounds, p.w, p.h) : [p.view.k, p.view.k];
+          const k = Math.max(lo, Math.min(hi, p.view.k * Math.exp(-e.deltaY * 0.0015)));
           p.show({ k, x: wx - (sx - p.w / 2) / k, y: wy - (sy - p.h / 2) / k });
           setZoomed(k > p.home.k * 1.25);
         }}
       />
-      <button type="button" className={`map-back${zoomed ? ' on' : ''}`} onClick={zoomOut}>
+      <MapTools
+        limit={limit}
+        onFit={zoomOut}
+        onZoom={(f) => {
+          const p = paint.current;
+          if (p) goTo({ ...p.aim, k: p.aim.k * f });
+        }}
+      />
+      <button type="button" data-sound="close" className={`map-back${zoomed ? ' on' : ''}`} onClick={zoomOut}>
         <Icon name="chevron" size={14} /> Whole vault
       </button>
-      {!zoomed && <p className="stage-note">Click a section to zoom in, drag to pan, wheel to zoom</p>}
+      {!zoomed && !heatOn && <p className="stage-note">Click a section to zoom in, drag to pan, wheel to zoom</p>}
       <BeeCount bees={bees} />
+      <BeeButtons ids={bees.ids} onHold={(id) => paint.current?.holdBee(id)} />
+      <BeeCard bee={held} w={paint.current?.w ?? 0} h={paint.current?.h ?? 0} />
       {slot && legend.length > 0 && createPortal(
-        <div className="hex-legend" role="group" aria-label="Projects (click to zoom to one)">
+        <div className={`hex-legend${heatOn ? ' is-grey' : ''}`} role="group" aria-label="Projects (click to zoom to one)">
+          {heatOn && heat && <HeatLegend since={heat.since} />}
           {legend.map((p) => (
-            <button key={p.key} type="button" className={`hex-legend-row${legendSel === p.index ? ' on' : ''}`} aria-pressed={legendSel === p.index} onClick={() => pickProject(p.index)}>
+            <button key={p.key} type="button" className={`hex-legend-row${legendSel === p.index ? ' on' : ''}`} aria-pressed={legendSel === p.index} data-sound={legendSel === p.index ? 'close' : 'open'} onClick={() => pickProject(p.index)}>
               <TileIcon look={lookOfProject(p)} art={plainArt(p.shallow, 'file')} size={26} />
               <span className="hex-legend-name">{p.name}</span>
               <span className="hex-legend-count">{p.files}</span>

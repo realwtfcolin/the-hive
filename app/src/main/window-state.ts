@@ -32,7 +32,7 @@ export async function loadWindowState(appData: AppData): Promise<WindowState | n
 export function trackWindowState(win: BrowserWindow, appData: AppData): void {
   let timer: NodeJS.Timeout | null = null;
   const save = (): void => {
-    if (win.isDestroyed()) return;
+    if (win.isDestroyed() || win.isFullScreen()) return; // keep the size and state of the normal window
     const state: WindowState = { bounds: win.getNormalBounds(), maximized: win.isMaximized() };
     appData.writeAtomic(FILE, JSON.stringify(state)).catch(() => undefined);
   };

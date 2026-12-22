@@ -8,7 +8,7 @@ updated: 2026-12-22
 
 Part of [[The Hive]]
 
-**Current phase:** 3 - Build. App version 1.3.0 (R1) (code in `app/`). Phases 1 (interview) and 2 (plan, approved by Colin 2026-12-20) are complete.
+**Current phase:** 3 - Build. App version 1.5.2 (R1) (code in `app/`). Phases 1 (interview) and 2 (plan, approved by Colin 2026-12-20) are complete.
 
 **Current round:** none queued (`TWEAKS.md`).
 
@@ -18,7 +18,7 @@ Part of [[The Hive]]
 - 2026-12-22: R11 (V1.0.3, settings, accessibility, errors): build passed, tests 73/73, smoke 16/16. See `TEST_LOG.md`.
 
 ## Next (not queued)
-- Colin's look review of V1.3.0.
+- Colin's review of V1.5.2; register the MCP server if wanted. Later: move from Obsidian (editing is not in The Hive).
 - R14 packaging: files written, but no packaged exe or shortcut was made or checked (the install was denied then; `electron-builder` is now listed in `app/package.json`).
 - R13 tile is built (2026-12-22); memory health is calculated (1.0.5); still to check: the tile on screen and the Launch click.
 - R15 release verification (V1.0.0 was never verified as release-ready).

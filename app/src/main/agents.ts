@@ -15,6 +15,9 @@ export interface AgentWork {
   act: Act;
   shell: boolean; // running a shell command, which can write files without naming them
   at: number;
+  sub: boolean; // a subagent, not a session
+  since: number; // when it began the work it is doing now
+  longer: boolean; // it began earlier: the start of its transcript was not read
 }
 
 const TICK_MS = 1_000;
@@ -96,6 +99,9 @@ export class AgentWatch {
         act: log.act,
         shell: inShell(log, now),
         at: log.fileAt,
+        sub: rel.includes('/subagents/'),
+        since: log.since,
+        longer: log.longer,
       }))
       .sort((a, b) => (a.id < b.id ? -1 : 1));
   }
@@ -143,6 +149,7 @@ export class AgentWatch {
       const { size } = await ro.stat(file);
       let t = this.tails.get(rel);
       if (!t || size < t.offset) this.tails.set(rel, (t = { offset: Math.max(0, size - FIRST_BYTES), log: newLog() }));
+      if (!t.log.since) t.log.longer = t.offset > 0;
       if (size === t.offset) return;
       if (size - t.offset > MOST_BYTES) t.offset = size - FIRST_BYTES;
       const bytes = await ro.readRange(file, t.offset, size - t.offset);

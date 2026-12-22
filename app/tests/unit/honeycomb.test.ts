@@ -7,7 +7,7 @@ import {
   growOrder, hexShape, pixelToAxial, projectKey, type HoneyMap,
 } from '../../src/renderer/panes/honeycomb-layout';
 import { evolveHoneycomb } from '../../src/renderer/panes/honeycomb-live';
-import { Activity, FADE_MS } from '../../src/renderer/honey/activity';
+import { Activity, SHOW_MS } from '../../src/renderer/honey/activity';
 import { typeOf } from '../../src/renderer/honey/file-types';
 import { VARIANTS, variantFor, vary } from '../../src/renderer/honey/variety';
 import { cellUnder } from '../../src/renderer/honey/placement';
@@ -183,17 +183,16 @@ describe('merged honeycomb (R12b)', () => {
     expect(evolveHoneycomb(more, drop(folder('v', [folder('a', files(20)), folder('b', files(8)), folder('c', files(2))]), 'c'))!.combs.length).toBe(3);
   }, 120000);
 
-  it('lets live writes glow and fade, and a delete light up its folder (V1.2.0)', () => {
+  it('shows live writes for a short while, and a delete at its folder (V1.4.0)', () => {
     const m = buildHoneycomb(folder('v', [folder('a', files(3))]));
     const act = new Activity();
-    expect(act.note({ kind: 'modified', path: 'a/n0.md', source: 'startup' }, 0)).toBe(false); // older changes do not glow
+    expect(act.note({ kind: 'modified', path: 'a/n0.md', source: 'startup' }, 0)).toBe(false); // older changes do not show
     act.note({ kind: 'modified', path: 'a/n1.md', source: 'live' }, 0);
     act.note({ kind: 'deleted', path: 'a/old.md', source: 'live' }, 0);
     expect(act.spots(m, 10).map((p) => [p.cell.rel, p.gone])).toEqual([['a/n1.md', false], ['a', true]]);
-    const later = act.spots(m, FADE_MS / 2);
-    expect(later.length).toBe(1);
+    const later = act.spots(m, SHOW_MS - 1000);
     expect(later[0].v).toBeLessThan(1);
-    expect(act.spots(m, FADE_MS + 1)).toEqual([]);
+    expect(act.spots(m, SHOW_MS + 1)).toEqual([]);
     expect(act.active).toBe(false);
   });
 

@@ -1,11 +1,9 @@
-// What was just written, and how strongly it still glows. Pure; the drawing is in glow.ts.
+// What was just written, and how strongly it still shows. Pure; the drawing is in rings.ts.
 import type { ChangeItem } from '../app/types';
 import type { HexCell, HoneyMap } from '../panes/honeycomb-layout';
 
-export const FULL_MS = 30_000; // full strength
-export const FADE_MS = 5 * 60_000; // gone after this
-export const PULSE_MS = 25_000; // it breathes this long after a write, then glows steadily while it fades
-export const FLASH_MS = 15_000; // a delete lights up its folder for this long
+export const SHOW_MS = 20_000; // a change shows this long after the last write, and fades at the end of it
+const END_MS = 5_000;
 
 interface Mark {
   at: number;
@@ -15,14 +13,9 @@ export interface Spot {
   cell: HexCell; // the file, or for a delete the folder it was in
   gone: boolean;
   v: number; // 0..1
-  fresh: boolean; // still breathing
 }
 
-export function strength(age: number, gone: boolean): number {
-  if (gone) return Math.max(0, Math.min(1, 1 - age / FLASH_MS));
-  if (age <= FULL_MS) return 1;
-  return Math.max(0, 1 - (age - FULL_MS) / (FADE_MS - FULL_MS)) ** 1.4;
-}
+export const strength = (age: number): number => Math.max(0, Math.min(1, (SHOW_MS - age) / END_MS));
 
 export class Activity {
   private marks = new Map<string, Mark>();
@@ -38,18 +31,12 @@ export class Activity {
     return this.marks.size > 0;
   }
 
-  /** Is anything still breathing? */
-  breathing(now: number): boolean {
-    for (const m of this.marks.values()) if (now - m.at < (m.gone ? FLASH_MS : PULSE_MS)) return true;
-    return false;
-  }
-
-  /** Everything that glows now, strongest per cell. A file the map does not have yet waits for the next tree. */
+  /** Everything that shows now, strongest per cell. A file the map does not have yet waits for the next tree. */
   spots(map: HoneyMap, now: number): Spot[] {
     const best = new Map<string, Spot>();
     for (const [rel, m] of this.marks) {
       const age = now - m.at;
-      const v = strength(age, m.gone);
+      const v = strength(age);
       if (v <= 0) {
         this.marks.delete(rel);
         continue;
@@ -62,7 +49,7 @@ export class Activity {
       const i = map.byRel.get(at);
       if (i == null) continue;
       const key = `${m.gone}${i}`;
-      if ((best.get(key)?.v ?? 0) < v) best.set(key, { cell: map.cells[i], gone: m.gone, v, fresh: age < (m.gone ? FLASH_MS : PULSE_MS) });
+      if ((best.get(key)?.v ?? 0) < v) best.set(key, { cell: map.cells[i], gone: m.gone, v });
     }
     return [...best.values()];
   }

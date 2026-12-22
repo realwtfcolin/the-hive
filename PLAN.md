@@ -4,7 +4,7 @@ tags: [file-and-folder-visualizer, plan]
 updated: 2026-12-20
 ---
 
-Part of [[File and Folder Visualizer]]
+Part of [[The Hive]]
 
 # PLAN: The Hive
 

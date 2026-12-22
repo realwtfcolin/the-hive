@@ -95,7 +95,7 @@ describe('agent transcripts (V1.3.0)', () => {
 describe('bees (V1.3.0)', () => {
   const map = buildHoneycomb({ name: 'v', kind: 'folder', children: [{ name: 'a', kind: 'folder', children: ['x.md', 'y.md', 'z.md'].map((name) => ({ name, kind: 'file' as const })) }] });
   const view = { x: 0, y: 0, k: 4 };
-  const work = (id: string, file: string | null, act: AgentWork['act'], at: number, shell = false): AgentWork => ({ id, file, home: '', act, shell, at });
+  const work = (id: string, file: string | null, act: AgentWork['act'], at: number, shell = false): AgentWork => ({ id, file, home: '', act, shell, at, sub: false, since: T0, longer: false });
   const run = (s: Swarm, from: number, ms: number, still = false): void => {
     for (let t = from; t < from + ms; t += 33) s.step(map, view, 800, 600, t, 33, still);
   };
@@ -108,7 +108,7 @@ describe('bees (V1.3.0)', () => {
     const s = new Swarm();
     s.setAgents([work('1', 'a/x.md', 'write', T0), work('2', 'a/x.md', 'read', T0), work('3', null, 'other', 0)], T0);
     run(s, T0, 5000);
-    expect(s.count()).toEqual({ all: 3, agents: 3 });
+    expect(s.count()).toMatchObject({ all: 3, agents: 3 });
     const [one, two] = [s.bees.get('1')!, s.bees.get('2')!];
     expect(near(s, '1', 'a/x.md')).toBeLessThan(10);
     expect(near(s, '2', 'a/x.md')).toBeLessThan(10);
@@ -127,9 +127,9 @@ describe('bees (V1.3.0)', () => {
     s.noteChange({ path: 'a/y.md', source: 'live' }, T0);
     s.noteChange({ path: 'a/z.md', source: 'mtime' }, T0); // an old change
     run(s, T0, 5000);
-    expect(s.count()).toEqual({ all: 2, agents: 1 });
+    expect(s.count()).toMatchObject({ all: 2, agents: 1 });
     run(s, T0 + 5000, 12_000);
-    expect(s.count()).toEqual({ all: 1, agents: 1 });
+    expect(s.count()).toMatchObject({ all: 1, agents: 1 });
     s.setAgents([work('1', 'a/x.md', 'write', T0, true)], T0 + 20_000);
     s.noteChange({ path: 'a/z.md', source: 'live' }, T0 + 20_000);
     run(s, T0 + 20_000, 5000);

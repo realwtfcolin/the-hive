@@ -12,6 +12,8 @@ export interface AgentLog {
   running: Map<string, boolean>; // tools without a result yet; true = a shell command
   shellAt: number; // when the last shell command ended
   ended: boolean; // its turn is over
+  since: number; // when it began the work it is doing now
+  longer: boolean; // it began before that: the start of the transcript was not read
 }
 
 /** Working = a record in the last WINDOW_MS, or a tool that is still running (long builds and tests write nothing). */
@@ -24,7 +26,7 @@ const WRITES = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 const SHELLS = new Set(['Bash', 'PowerShell']);
 const READS = new Set(['Read', 'NotebookRead', 'Grep', 'Glob', 'LS']);
 
-export const newLog = (): AgentLog => ({ cwd: null, file: null, act: 'other', fileAt: 0, seen: 0, running: new Map(), shellAt: 0, ended: false });
+export const newLog = (): AgentLog => ({ cwd: null, file: null, act: 'other', fileAt: 0, seen: 0, running: new Map(), shellAt: 0, ended: false, since: 0, longer: false });
 
 /** Takes one line of a transcript. Unknown, broken or half-written lines are skipped. */
 export function takeLine(log: AgentLog, line: string): void {
@@ -38,6 +40,9 @@ export function takeLine(log: AgentLog, line: string): void {
   if (o?.type !== 'assistant' && o?.type !== 'user') return;
   const at = Date.parse(o.timestamp);
   if (!Number.isFinite(at)) return;
+  // A new stretch of work: the first record, or the first after a turn ended or a long silence.
+  if (!log.since) log.since = at;
+  else if (log.ended || at - log.seen > RUNNING_MS) [log.since, log.longer] = [at, false];
   log.seen = Math.max(log.seen, at);
   if (typeof o.cwd === 'string') log.cwd = o.cwd;
   const parts: any[] = Array.isArray(o.message?.content) ? o.message.content : []; // eslint-disable-line @typescript-eslint/no-explicit-any
