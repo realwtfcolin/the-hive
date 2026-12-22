@@ -1,7 +1,7 @@
 ---
 title: File and Folder Visualizer - Decisions
 tags: [file-and-folder-visualizer, decisions]
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 Part of [[File and Folder Visualizer]]
@@ -55,6 +55,9 @@ Interview summary, written after rounds 1-4 (Q1-40, R3-1 to R3-10, R4-1 to R4-8)
 - **Versions:** V1.x.x labels per build round, shown in the window and logged in [[Project Timeline]]. Reason: R4-6.
 - **Look references:** Colin adds screenshots to `references/` before the design round. Reason: R4-7.
 - **Home screen:** Claude memory folders first; the vault is a switchable source. Reason: R4-8.
+
+## V1.3.0
+- **Session transcripts:** the app now reads Claude Code's session transcripts (`~/.claude/projects`, sessions and subagents), locally and read-only, to show a bee per working agent. It takes only tool names, file paths, the working folder, times and whether a turn or tool ended; no text is kept, logged, shown or written. Replaces "Not session transcripts" under Sources. Reason: Colin asked for bees that follow the agents (2026-12-22).
 
 ## Known tensions to watch
 - "More beautiful than Obsidian/Notion" is subjective: handled by the traits list and one early look review.

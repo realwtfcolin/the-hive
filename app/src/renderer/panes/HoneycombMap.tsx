@@ -12,10 +12,14 @@ import { cellUnder, place } from '../honey/placement';
 import { makeScene, toScreen, type View } from '../honey/scene';
 import { evolveHoneycomb } from './honeycomb-live';
 import { buildHoneycomb, cellXY, countMap, HEX_SIZE, legendEntries, type Box, type HexCell, type HoneyMap } from './honeycomb-layout';
+import { FILE_TYPES } from '../honey/file-types';
+import { plainArt } from '../honey/tile-art';
+import { BeeCount, type Bees } from './BeeCount';
 import { TileIcon } from './TileIcon';
 
 interface Props {
   root: TreeNode | null;
+  projectId: string | null;
   links: Array<[string, string]>;
   selectedRel: string | null;
   onOpen: (cell: HexCell) => void;
@@ -26,7 +30,7 @@ const READ_RS = 44; // clicking a section zooms in at least until its hexes have
 declare global {
   interface Window {
     __hiveMapProbe?: () => { x: number; y: number; rel: string; comb: number; combSize: number } | null;
-    __hiveMapState?: () => { glowing: string[]; breathing: boolean; moving: boolean; tiles: Record<string, [number, number]> } | null;
+    __hiveMapState?: () => { glowing: string[]; breathing: boolean; moving: boolean; twinkling: number; bees: unknown[]; tiles: Record<string, [number, number]> } | null;
   }
 }
 
@@ -34,7 +38,7 @@ declare global {
 const isLit = (c: HexCell, hv: number, pk: number, pj: number): boolean =>
   (hv < 0 && pk < 0 ? true : c.comb === hv || c.comb === pk) && (pj < 0 || c.project === pj);
 
-export function HoneycombMap({ root, links, selectedRel, onOpen }: Props) {
+export function HoneycombMap({ root, projectId, links, selectedRel, onOpen }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   // A change on disk is fitted into the map on screen; a new vault or new links lay it out afresh.
   const last = useRef<{ map: HoneyMap; links: Props['links']; name: string } | null>(null);
@@ -48,6 +52,7 @@ export function HoneycombMap({ root, links, selectedRel, onOpen }: Props) {
   const placing = useMemo(() => (map ? place(map) : null), [map]);
   const legend = useMemo(() => (map ? legendEntries(map) : []), [map]);
   const [legendSel, setLegendSel] = useState(-1);
+  const [bees, setBees] = useState<Bees>({ all: 0, agents: 0 });
 
   const [zoomed, setZoomed] = useState(false);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
@@ -59,6 +64,13 @@ export function HoneycombMap({ root, links, selectedRel, onOpen }: Props) {
 
   // Whatever is written in the vault glows on the map.
   useEffect(() => window.hive.onChange((item) => paint.current?.noteChange(item)), []);
+  // Every Claude Code agent at work has a bee.
+  useEffect(() => {
+    if (!projectId) return;
+    const off = window.hive.onAgents((list) => paint.current?.setAgents(list));
+    window.hive.startAgents(projectId).catch(() => undefined);
+    return off;
+  }, [projectId]);
 
   const live = useRef({ map, placing, legendSel, onOpen });
   live.current = { map, placing, legendSel, onOpen };
@@ -143,7 +155,7 @@ export function HoneycombMap({ root, links, selectedRel, onOpen }: Props) {
   useEffect(() => {
     const el = canvas.current;
     if (!el) return;
-    const p = (paint.current = new Painter(el));
+    const p = (paint.current = new Painter(el, setBees));
     const ro = new ResizeObserver(() => {
       const atHome = !p.w || p.view.k <= p.home.k * 1.02;
       p.resize(el.clientWidth, el.clientHeight);
@@ -288,18 +300,21 @@ export function HoneycombMap({ root, links, selectedRel, onOpen }: Props) {
         <Icon name="chevron" size={14} /> Whole vault
       </button>
       {!zoomed && <p className="stage-note">Click a section to zoom in, drag to pan, wheel to zoom</p>}
+      <BeeCount bees={bees} />
       {slot && legend.length > 0 && createPortal(
         <div className="hex-legend" role="group" aria-label="Projects (click to zoom to one)">
           {legend.map((p) => (
             <button key={p.key} type="button" className={`hex-legend-row${legendSel === p.index ? ' on' : ''}`} aria-pressed={legendSel === p.index} onClick={() => pickProject(p.index)}>
-              <TileIcon look={lookOfProject(p)} kind="file" size={26} />
+              <TileIcon look={lookOfProject(p)} art={plainArt(p.shallow, 'file')} size={26} />
               <span className="hex-legend-name">{p.name}</span>
               <span className="hex-legend-count">{p.files}</span>
             </button>
           ))}
-          <div className="hex-legend-key">
-            <span><TileIcon look={key} kind="file" size={22} /> File</span>
-            <span><TileIcon look={key} kind="folder" size={22} /> Folder</span>
+          <div className="hex-legend-key" role="group" aria-label="What the tiles are">
+            <span><TileIcon look={key} art={plainArt(key.shallow, 'folder')} size={24} /> Folder</span>
+            {FILE_TYPES.map((t) => (
+              <span key={t.type} title={t.hint}><TileIcon look={key} art={plainArt(key.shallow, 'file', t.type)} size={24} /> {t.label}</span>
+            ))}
           </div>
         </div>,
         slot,

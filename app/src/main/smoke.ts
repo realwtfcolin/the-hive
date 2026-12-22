@@ -93,6 +93,7 @@ async function drive(win: BrowserWindow, appData: AppData): Promise<void> {
     const treeBefore = await js(TREE_ROWS);
     const before = await js(MAP_STATE);
     const legend = JSON.parse(await js(LEGEND));
+    const bees = await js("document.querySelector('.bee-count.on')?.innerText.trim() ?? ''");
     await shot(`${VERSION_LABEL}-honeycomb-whole.png`);
     let probe = await js('window.__hiveMapProbe ? window.__hiveMapProbe() : null');
     let hovered = null;
@@ -147,7 +148,7 @@ async function drive(win: BrowserWindow, appData: AppData): Promise<void> {
       }
       treeAfterEsc = await js(TREE_ROWS);
     }
-    result.r12 = { tabsBar, before, legend, probe, hovered, after, left, preview, out, escVia, treeRows: JSON.parse(treeBefore).length, treeSameAfterClick: treeBefore === treeAfterClick, treeSameAfterEsc: treeBefore === treeAfterEsc };
+    result.r12 = { tabsBar, before, legend, bees, probe, hovered, after, left, preview, out, escVia, treeRows: JSON.parse(treeBefore).length, treeSameAfterClick: treeBefore === treeAfterClick, treeSameAfterEsc: treeBefore === treeAfterEsc };
     result.r11 = await accessibility(win, js);
     result.blocked = blocked.length;
   } catch (err) {

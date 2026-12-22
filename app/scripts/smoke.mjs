@@ -10,9 +10,17 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const electronPath = createRequire(import.meta.url)('electron');
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'the-hive-smoke-'));
 
+// Three made-up agents at work (V1.3.0), so the check does not read real session transcripts.
+const agentsDir = path.join(dataDir, 'made-up-agents');
+const vault = path.resolve(root, '..', '..', '..');
+const session = path.join(agentsDir, 'p', '00000000-0000-4000-8000-000000000001');
+fs.mkdirSync(path.join(session, 'subagents'), { recursive: true });
+[[`${session}.jsonl`, 'Edit', 'Claude/Claude Home.md'], [path.join(session, 'subagents', 'agent-a1.jsonl'), 'Read', 'CLAUDE.md'], [path.join(session, 'subagents', 'agent-a2.jsonl'), 'Write', 'Projects/The Hive/TWEAKS.md']]
+  .forEach(([file, name, rel]) => fs.writeFileSync(file, JSON.stringify({ type: 'assistant', timestamp: new Date().toISOString(), cwd: vault, message: { content: [{ type: 'tool_use', id: rel, name, input: { file_path: path.join(vault, rel) } }], stop_reason: 'tool_use' } }) + '\n'));
+
 const child = spawn(electronPath, ['.'], {
   cwd: root,
-  env: { ...process.env, THE_HIVE_SMOKE: '1', THE_HIVE_DATA_DIR: dataDir, THE_HIVE_AXE: createRequire(import.meta.url).resolve('axe-core/axe.min.js') },
+  env: { ...process.env, THE_HIVE_SMOKE: '1', THE_HIVE_DATA_DIR: dataDir, THE_HIVE_AGENTS_DIR: agentsDir, THE_HIVE_AXE: createRequire(import.meta.url).resolve('axe-core/axe.min.js') },
 });
 let out = '';
 child.stdout.on('data', (d) => (out += d));
@@ -42,6 +50,7 @@ child.on('exit', (code) => {
     'no memory-type tab bar': m.tabsBar === false,
     'map drawn (combs and files)': m.before?.combs > 0 && m.before?.files > 0,
     'legend lists the projects': Array.isArray(m.legend) && ['The Hive', 'Claude', 'Everything else'].every((n) => m.legend.includes(n)),
+    'a bee for every agent at work': m.bees?.startsWith('3 ') || Number.parseInt(m.bees, 10) > 3,
     'hover lights the whole section': !!m.hovered && m.hovered.hoverComb === m.probe?.comb && m.hovered.lit === m.probe?.combSize,
     // (after the zoom the pointer rests over another section, which may light up too; 'left' checks the selection alone)
     'click selected + zoomed the section': !!m.after && m.after.scale > m.before.scale && m.after.zoomedComb === m.probe?.comb && m.after.lit >= m.probe?.combSize,

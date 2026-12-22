@@ -65,7 +65,7 @@ export function drawLabel(g: Ctx, cell: HexCell, x: number, y: number, r: number
   g.fillStyle = INK;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  const y0 = y + (isFolder(cell) ? 0 : r * 0.04) - ((text.length - 1) / 2) * size * 1.12;
+  const y0 = y + (isFolder(cell) ? 0 : r * -0.03) - ((text.length - 1) / 2) * size * 1.12;
   text.forEach((t, i) => g.fillText(t, x, y0 + i * size * 1.12));
 }
 

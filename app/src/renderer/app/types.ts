@@ -63,6 +63,16 @@ export interface ChangeItem {
   diffAvailable: boolean;
 }
 
+/** A Claude Code agent at work (mirrors src/main/agents.ts). */
+export interface AgentWork {
+  id: string;
+  file: string | null;
+  home: string | null;
+  act: 'write' | 'read' | 'other';
+  shell: boolean;
+  at: number;
+}
+
 export interface FileInfo {
   rel: string;
   size: number;
@@ -108,6 +118,8 @@ declare global {
       mapLinks: (projectId: string) => Promise<Array<[string, string]>>;
       onChange: (cb: (item: ChangeItem) => void) => () => void;
       onTreeChange: (cb: () => void) => () => void;
+      startAgents: (projectId: string) => Promise<void>;
+      onAgents: (cb: (list: AgentWork[]) => void) => () => void;
       openFile: (projectId: string, rel: string, mode: 'open' | 'reveal') => Promise<string>;
     };
   }

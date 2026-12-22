@@ -1,0 +1,189 @@
+// The working bees: one for every Claude Code agent at work, plus visitors for files that something else changed. This is
+// where they go; bee-art.ts is how they look. Positions are world units, speeds and distances on screen are pixels.
+import type { AgentWork, ChangeItem } from '../app/types';
+import { cellXY, HEX_SIZE, type HexCell, type HoneyMap } from '../panes/honeycomb-layout';
+import { hash, TAU } from './ink';
+import type { View } from './scene';
+
+const AT_FILE_MS = 45_000; // after this without a new file, an agent's bee goes round its project
+const SIDE_MS = 8_000; // how long a bee stays at a file changed by a script
+const WAIT_MS = 1_200; // a change waits this long for an agent to turn out to be its author
+const MOST_VISITORS = 4;
+const NEAR = 18; // hex radius on screen from which a bee sits on the tile instead of circling it
+// Seats on a tile, clear of the name in its middle.
+const SEATS = [[0.68, -0.5], [-0.68, -0.5], [0.84, 0.16], [-0.84, 0.16], [0.02, -0.82], [0.44, 0.7]];
+
+export interface Bee {
+  id: string;
+  agent: AgentWork | null; // null = a visitor
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  angle: number;
+  seed: number; // 0..1, its own rhythm
+  side: { rel: string; until: number } | null; // a file it helps with for a moment
+  roam: { rel: string; until: number } | null;
+  leaving: boolean;
+  landed: boolean; // wings folded
+  busy: boolean; // working on a write
+}
+
+interface Goal {
+  cell: HexCell | null;
+  act: 'write' | 'read' | 'roam';
+}
+
+/** The tile for a path, or its nearest folder that is on the map. */
+export function tileOf(map: HoneyMap, rel: string): HexCell | null {
+  for (let at = rel; ; at = at.includes('/') ? at.slice(0, at.lastIndexOf('/')) : '') {
+    const i = map.byRel.get(at);
+    if (i != null) return map.cells[i];
+    if (!at) return null;
+  }
+}
+
+const inside = (home: string, rel: string): boolean => !home || rel === home || rel.startsWith(`${home}/`);
+
+export class Swarm {
+  readonly bees = new Map<string, Bee>();
+  private changes: Array<{ rel: string; at: number }> = [];
+  private recent = new Map<string, number>(); // files agents had in hand lately
+  private visits = 0;
+
+  /** Bees at work, without the ones flying off. */
+  count(): { all: number; agents: number } {
+    const here = [...this.bees.values()].filter((b) => !b.leaving);
+    return { all: here.length, agents: here.filter((b) => b.agent).length };
+  }
+
+  /** Pictures a second the bees need now. */
+  pace(): number {
+    if (!this.bees.size) return this.changes.length ? 10 : 0;
+    return [...this.bees.values()].every((b) => b.landed) ? 10 : 30;
+  }
+
+  setAgents(list: AgentWork[], now: number): void {
+    const here = new Set(list.map((a) => a.id));
+    for (const [id, b] of this.bees) if (b.agent && !here.has(id)) b.leaving = true;
+    for (const a of list) {
+      if (a.file) this.recent.set(a.file, now);
+      const b = this.bees.get(a.id) ?? this.hatch(a.id);
+      if (b.agent && a.file && (a.file !== b.agent.file || a.at !== b.agent.at)) b.side = null;
+      b.agent = a;
+      b.leaving = false;
+    }
+  }
+
+  /** A file changed on disk. */
+  noteChange(item: Pick<ChangeItem, 'path' | 'source'>, now: number): void {
+    if (item.source !== 'live' && item.source !== 'rescan') return;
+    if (this.changes.length < 12 && !this.changes.some((c) => c.rel === item.path)) this.changes.push({ rel: item.path, at: now });
+  }
+
+  private hatch(id: string): Bee {
+    const b: Bee = { id, agent: null, x: NaN, y: 0, vx: 0, vy: 0, angle: 1.6, seed: hash(id, 5), side: null, roam: null, leaving: false, landed: false, busy: false };
+    this.bees.set(id, b);
+    return b;
+  }
+
+  /** Gives every change that no agent made with an edit tool to a bee. */
+  private assign(now: number): void {
+    for (const [rel, at] of this.recent) if (now - at > 30_000) this.recent.delete(rel);
+    this.changes = this.changes.filter((c) => {
+      if (now - c.at < WAIT_MS) return true;
+      if (this.recent.has(c.rel)) return false;
+      const all = [...this.bees.values()];
+      const free = (b: Bee): boolean => !b.side || b.side.until - now < SIDE_MS - 2_500;
+      // An agent that is running a shell command in that folder most likely wrote it.
+      let bee = all.find((b) => b.agent?.shell && b.agent.home !== null && inside(b.agent.home, c.rel) && free(b));
+      bee ??= all.find((b) => !b.agent && (b.leaving || free(b)));
+      if (!bee && all.filter((b) => !b.agent).length < MOST_VISITORS) bee = this.hatch(`visitor ${this.visits++}`);
+      if (!bee) return now - c.at < 20_000;
+      bee.side = { rel: c.rel, until: now + SIDE_MS };
+      bee.leaving = false;
+      return false;
+    });
+  }
+
+  private goal(b: Bee, map: HoneyMap, now: number): Goal {
+    if (b.side && b.side.until > now) return { cell: tileOf(map, b.side.rel), act: 'write' };
+    b.side = null;
+    const a = b.agent;
+    if (!a) {
+      b.leaving = true;
+      return { cell: null, act: 'roam' };
+    }
+    if (a.file && now - a.at < AT_FILE_MS) return { cell: tileOf(map, a.file), act: a.act === 'write' ? 'write' : 'read' };
+    if (!b.roam || b.roam.until < now || !map.byRel.has(b.roam.rel)) {
+      const home = a.home === null ? [] : map.cells.filter((c) => inside(a.home!, c.rel));
+      const from = home.length ? home : map.cells;
+      b.roam = { rel: from[Math.floor(Math.random() * from.length)].rel, until: now + 5_000 + Math.random() * 4_000 };
+    }
+    return { cell: tileOf(map, b.roam.rel), act: 'roam' };
+  }
+
+  /** Moves every bee. `still` = reduced motion: they sit at their file and do not fly. */
+  step(map: HoneyMap, view: View, w: number, h: number, now: number, dt: number, still: boolean): void {
+    this.assign(now);
+    const k = view.k;
+    const rs = HEX_SIZE * k;
+    const top = view.y - (h / 2 + 50) / k;
+    const goals = new Map<Bee, Goal>();
+    const seated = new Map<HexCell, Bee[]>();
+    for (const b of [...this.bees.values()].sort((p, q) => (p.id < q.id ? -1 : 1))) {
+      const g = b.leaving ? { cell: null, act: 'roam' as const } : this.goal(b, map, now);
+      if (b.leaving && (still || Number.isNaN(b.x) || b.y < top + 10 / k)) {
+        this.bees.delete(b.id);
+        continue;
+      }
+      goals.set(b, g);
+      if (g.cell) (seated.get(g.cell) ?? seated.set(g.cell, []).get(g.cell)!).push(b);
+    }
+
+    for (const [b, g] of goals) {
+      if (Number.isNaN(b.x)) [b.x, b.y] = [view.x + ((b.seed - 0.5) * w) / k, top]; // flies in from above
+      let [tx, ty] = [b.x + ((b.seed - 0.5) * 200) / k, top - 40 / k];
+      let [cx, cy] = [tx, ty];
+      const near = rs >= NEAR && g.act !== 'roam';
+      if (g.cell) {
+        [cx, cy] = cellXY(g.cell);
+        const all = seated.get(g.cell)!;
+        const i = all.indexOf(b);
+        if (near) {
+          const ring = 1 + Math.floor(i / SEATS.length) * 0.5;
+          const [sx, sy] = SEATS[i % SEATS.length];
+          const buzz = g.act === 'write' && !still ? 0.09 : 0;
+          tx = cx + (sx * ring + Math.sin(now / 150 + b.seed * TAU) * buzz) * HEX_SIZE;
+          ty = cy + (sy * ring + Math.sin(now / 75 + b.seed * TAU) * buzz * 0.6) * HEX_SIZE;
+        } else {
+          const speed = g.act === 'write' ? 2.1 : g.act === 'read' ? 1.1 : 0.8;
+          const a = (still ? 0 : (now / 1000) * speed) + (i / all.length) * TAU + b.seed;
+          const r = (g.act === 'write' ? Math.max(15, rs * 0.9) : Math.max(21, rs * 1.1)) + all.length;
+          [tx, ty] = [cx + (Math.cos(a) * r) / k, cy + (Math.sin(a) * r * 0.8) / k];
+        }
+      }
+      b.busy = g.act === 'write' && !b.leaving;
+      if (still) {
+        [b.x, b.y, b.vx, b.vy, b.landed] = [tx, ty, 0, 0, true];
+        b.angle = Math.atan2(cy - ty, cx - tx);
+        continue;
+      }
+      // Steer: fast over long ways, slowing down near the goal.
+      const [dx, dy] = [tx - b.x, ty - b.y];
+      const far = Math.hypot(dx, dy) * k;
+      const speed = Math.min(Math.max(380, far * 1.3), far / 0.22) / k;
+      const turn = 1 - Math.exp(-dt / 170);
+      const len = Math.hypot(dx, dy) || 1;
+      b.vx += ((dx / len) * speed - b.vx) * turn;
+      b.vy += ((dy / len) * speed - b.vy) * turn;
+      b.x += (b.vx * dt) / 1000;
+      b.y += (b.vy * dt) / 1000;
+      const going = Math.hypot(b.vx, b.vy) * k;
+      b.landed = near && g.act === 'read' && far < 5 && going < 12;
+      const want = near && far < 14 ? Math.atan2(cy - b.y, cx - b.x) + (b.busy ? Math.sin(now / 95) * 0.3 : 0) : Math.atan2(b.vy, b.vx);
+      const off = ((want - b.angle + Math.PI * 3) % TAU) - Math.PI;
+      if (going > 6 || near) b.angle += off * (1 - Math.exp(-dt / 90));
+    }
+  }
+}

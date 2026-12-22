@@ -1,4 +1,4 @@
-// Procedural extras on some file tiles: drips, pooled honey, bubbles, a wax cap, bee stripes, a bee. Which file gets which
+// Procedural extras on some file tiles: drips, pooled honey, bubbles, a wax cap, a bee. Which file gets which
 // one comes from its path, so it never changes. They stay near the edge, away from the name in the middle.
 import { at, css, hash, hexTrace, LITE, random, TAU, tone, type Rgb } from './ink';
 
@@ -10,8 +10,7 @@ export function detailFor(rel: string): number {
   if (h < 0.17) return 2; // honey pooled over the lower left corner
   if (h < 0.24) return 3; // bubbles
   if (h < 0.31) return 4; // partly capped with wax
-  if (h < 0.36) return 5; // bee stripes
-  if (h < 0.38) return 6; // a bee on the rim
+  if (h < 0.35) return 5; // a bee on the rim
   return 0;
 }
 
@@ -106,22 +105,6 @@ function waxCap(g: Ctx, R: number, c: Rgb): void {
   g.restore();
 }
 
-function stripes(g: Ctx, R: number, c: Rgb): void {
-  g.save();
-  hexTrace(g, 0, 0, R * 0.755, 0.12);
-  g.clip();
-  g.strokeStyle = css(tone(c, -0.86), 0.72);
-  g.lineCap = 'butt';
-  for (const [y, w] of [[0.47, 0.075], [0.63, 0.085]]) {
-    g.lineWidth = R * w;
-    g.beginPath();
-    g.moveTo(-R, R * (y - 0.12));
-    g.quadraticCurveTo(0, R * (y + 0.12), R, R * (y - 0.12));
-    g.stroke();
-  }
-  g.restore();
-}
-
 /** A small bee; (0, 0) is its middle, `s` half its length. */
 export function drawBee(g: Ctx, s: number): void {
   g.fillStyle = 'rgba(255,255,255,.8)';
@@ -150,8 +133,7 @@ export function decorate(g: Ctx, R: number, c: Rgb, detail: number): void {
   else if (detail === 2) pool(g, R, c);
   else if (detail === 3) bubbles(g, R, c);
   else if (detail === 4) waxCap(g, R, c);
-  else if (detail === 5) stripes(g, R, c);
-  else if (detail === 6) {
+  else if (detail === 5) {
     g.save();
     g.translate(at(2, R * 0.76)[0], at(2, R * 0.76)[1] + R * 0.06);
     g.rotate(-1);

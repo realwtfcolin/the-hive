@@ -29,6 +29,18 @@ export async function readText(p: string, maxBytes: number = MAX_TEXT_BYTES): Pr
   }
 }
 
+/** Reads `length` bytes from `from` on (fewer at the end of the file). */
+export async function readRange(p: string, from: number, length: number): Promise<Buffer> {
+  const handle = await fsp.open(p, 'r');
+  try {
+    const buf = Buffer.alloc(length);
+    const { bytesRead } = await handle.read(buf, 0, length, from);
+    return buf.subarray(0, bytesRead);
+  } finally {
+    await handle.close();
+  }
+}
+
 export const readdir = (p: string): Promise<fs.Dirent[]> => fsp.readdir(p, { withFileTypes: true });
 export const stat = (p: string): Promise<fs.Stats> => fsp.stat(p);
 export const lstat = (p: string): Promise<fs.Stats> => fsp.lstat(p);

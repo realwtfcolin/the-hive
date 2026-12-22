@@ -28,7 +28,7 @@ export function Stage({ root, projectId, selectedRel, onOpen }: Props) {
 
   return (
     <section className="stage" aria-label="Honeycomb map">
-      <HoneycombMap root={root} links={links} selectedRel={selectedRel} onOpen={onOpen} />
+      <HoneycombMap root={root} projectId={projectId} links={links} selectedRel={selectedRel} onOpen={onOpen} />
     </section>
   );
 }

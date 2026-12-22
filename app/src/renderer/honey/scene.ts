@@ -5,16 +5,14 @@ import { dripFor, drawDrip, type Drip } from './drips';
 import { drawFolderTag, drawLabel, drawPlate, type Rect } from './labels';
 import type { ProjectLook } from './looks';
 import type { Placement } from './placement';
-import { detailFor } from './tile-details';
 import { hexTrace, shade } from './ink';
-import { drawSlosh, putTile, tileSprite } from './tile-art';
+import { artFor, drawSlosh, putTile, tileSprite, type TileArt } from './tile-art';
 
 type Ctx = CanvasRenderingContext2D;
 export interface View { x: number; y: number; k: number } // world point at the canvas centre, and zoom (px per world unit)
 
 export interface Tile {
-  fill: string;
-  detail: number;
+  art: TileArt;
   drip: Drip | null;
 }
 export interface Scene {
@@ -60,6 +58,8 @@ export const TILE = 0.955; // tile radius as a share of its cell
 const SIDES: Array<[number, number]> = [[1, -1], [1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1]]; // neighbour across side i
 export const kindOf = (c: HexCell): 'file' | 'folder' => (c.kind === 'folder' || c.kind === 'collapsed' ? 'folder' : 'file');
 
+const artOf = (c: HexCell, look: ProjectLook): TileArt => artFor(c.rel, kindOf(c), depthFill(c.depth, look.shallow, look.deep));
+
 function addEdge(p: Path2D, a: HexCell, b: { q: number; r: number }): void {
   const [x1, y1, x2, y2] = edgeBetween(a, b);
   p.moveTo(x1, y1);
@@ -84,8 +84,7 @@ export function makeScene(map: HoneyMap, place: Placement, looks: ProjectLook[])
   for (const c of map.cells) {
     const below = map.at.has(`${c.q},${c.r + 1}`) || map.at.has(`${c.q - 1},${c.r + 1}`);
     tiles.set(c, {
-      fill: depthFill(c.depth, looks[c.project].shallow, looks[c.project].deep),
-      detail: kindOf(c) === 'file' ? detailFor(c.rel) : 0,
+      art: artOf(c, looks[c.project]),
       drip: below ? null : dripFor(c.rel),
     });
   }
@@ -120,9 +119,11 @@ export function strokeWorld(g: Ctx, s: Shot, path: Path2D, colour: string, width
   g.restore();
 }
 
-const pickedProject = (sc: Scene, s: Shot): number => (s.picked >= 0 ? sc.map.combs[s.picked]?.project ?? -1 : s.project);
+/** Close enough that every tile carries its name? */
+export const isNamed = (s: Shot): boolean => HEX_SIZE * s.view.k >= LABEL_MIN;
+export const pickedProject = (sc: Scene, s: Shot): number => (s.picked >= 0 ? sc.map.combs[s.picked]?.project ?? -1 : s.project);
 /** Opacity of a cell: what is not picked steps back. */
-function alphaOf(c: HexCell, s: Shot, project: number): number {
+export function alphaOf(c: HexCell, s: Shot, project: number): number {
   if (s.picked < 0 && s.project < 0) return 1;
   if (c.comb === s.picked || (s.picked < 0 && c.project === s.project)) return 1;
   return 1 - (1 - (c.project === project ? DIM_NEAR : DIM)) * s.focus;
@@ -152,23 +153,23 @@ export function drawTiles(g: Ctx, sc: Scene, s: Shot): void {
   }
   if (rs > 3) {
     for (const [c, x, y, size, a] of shown) {
-      const { drip, fill } = sc.tiles.get(c)!;
+      const { drip, art } = sc.tiles.get(c)!;
       if (!drip || size < 1) continue;
       g.globalAlpha = a;
-      drawDrip(g, drip, fill, x, y, r);
+      drawDrip(g, drip, art.fill, x, y, r);
     }
   }
   if (s.morph) {
     for (const { cell, at, look } of s.morph.gone) {
       const [x, y] = toScreen(s.view, s.w, s.h, ...at);
       g.globalAlpha = 1 - s.morph.t;
-      putTile(g, tileSprite(depthFill(cell.depth, look.shallow, look.deep), look.stamp, kindOf(cell), r * s.dpr), x, y, r * (1 - s.morph.t * 0.6));
+      putTile(g, tileSprite(artOf(cell, look), look.stamp, r * s.dpr, isNamed(s)), x, y, r * (1 - s.morph.t * 0.6));
     }
   }
   for (const [c, x, y, size, a] of shown) {
     const t = sc.tiles.get(c)!;
     g.globalAlpha = 1;
-    putTile(g, tileSprite(t.fill, looks[c.project].stamp, kindOf(c), r * s.dpr, t.detail), x, y, r * size);
+    putTile(g, tileSprite(t.art, looks[c.project].stamp, r * s.dpr, isNamed(s)), x, y, r * size);
     if (a === 1) continue;
     g.globalAlpha = (1 - a) * SHADE; // in the shade, not see-through: the comb behind must not mix with the name
     g.fillStyle = '#1a1004';
@@ -234,22 +235,6 @@ function drawNames(g: Ctx, sc: Scene, s: Shot): void {
   }
 }
 
-/** A band of light crossing the comb, p = 0..1. */
-export function drawLight(g: Ctx, sc: Scene, s: Shot, p: number): void {
-  const rs = HEX_SIZE * s.view.k;
-  const band = p * (s.w + s.h + 500) - 250;
-  g.fillStyle = '#fff8dc';
-  for (const c of sc.map.cells) {
-    const [x, y] = onScreen(s, c);
-    const light = 1 - Math.abs(x + y - band) / 190;
-    if (light <= 0 || x < -rs || y < -rs || x > s.w + rs || y > s.h + rs) continue;
-    g.globalAlpha = light * 0.2;
-    hexTrace(g, x, y, rs * 0.86);
-    g.fill();
-  }
-  g.globalAlpha = 1;
-}
-
 /** The white ring around the selected file. */
 export function drawSelected(g: Ctx, sc: Scene, s: Shot): void {
   const i = s.selected != null ? sc.map.byRel.get(s.selected) : undefined;
@@ -274,8 +259,8 @@ export function drawHover(g: Ctx, sc: Scene, s: Shot, heat: Map<HexCell, number>
     const r = rs * TILE * (still ? 1 : 1 + lift * (rs > 18 ? 0.1 : 0.5));
     const t = sc.tiles.get(c);
     if (!t) continue;
-    putTile(g, tileSprite(t.fill, sc.looks[c.project].stamp, kindOf(c), r * s.dpr, t.detail), x, y, r);
-    if (!still && rs > 18 && kindOf(c) === 'file' && calm > 0) drawSlosh(g, x, y, r, lift * calm, now, t.fill);
+    putTile(g, tileSprite(t.art, sc.looks[c.project].stamp, r * s.dpr, isNamed(s)), x, y, r);
+    if (!still && rs > 18 && kindOf(c) === 'file' && calm > 0) drawSlosh(g, x, y, r, lift * calm, now, t.art.fill);
     g.globalAlpha = lift;
     hexTrace(g, x, y, r);
     g.lineWidth = 2;

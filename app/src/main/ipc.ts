@@ -1,4 +1,5 @@
 import { ipcMain, shell } from 'electron';
+import { AgentWatch } from './agents';
 import { ChangeHub } from './changes';
 import { listFileInfo } from './core/sizes';
 import { SearchService } from './search-service';
@@ -47,6 +48,16 @@ export function registerIpc(appData: AppData, onChange: () => void = () => undef
   ipcMain.handle('changes:start', (e, projectId: unknown) => {
     target = e.sender;
     return hub.start(rootOf(projectId));
+  });
+  // Agents (V1.3.0): who is working on which file. One watch at a time, for the folder on the map.
+  let agents: AgentWatch | null = null;
+  ipcMain.handle('agents:start', (e, projectId: unknown) => {
+    const root = rootOf(projectId);
+    agents?.stop();
+    agents = new AgentWatch(root, (list) => {
+      if (!e.sender.isDestroyed()) e.sender.send('agents:now', list);
+    });
+    agents.start();
   });
   ipcMain.handle('changes:sizes', (_e, projectId: unknown) => listFileInfo(rootOf(projectId)));
 

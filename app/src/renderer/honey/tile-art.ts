@@ -1,10 +1,29 @@
 // Honey-cell tile art (V1.1.0). Every tile is drawn once per colour, kind and size, then stamped onto the map with
 // drawImage, so 2,000 tiles cost 2,000 image copies and no gradients.
 import { at, bevel, css, hexTrace, LITE, random, S3, shade, sideLight, TAU, tone, toRgb, type Rgb } from './ink';
-import { decorate } from './tile-details';
+import { drawMark, drawPattern, typeOf, type FileType } from './file-types';
+import { decorate, detailFor } from './tile-details';
+import { drawWash, variantFor, vary } from './variety';
 import type { StampKind } from './looks';
 
 export type TileKind = 'file' | 'folder';
+/** Everything that decides how a tile is drawn, next to its project's stamp. */
+export interface TileArt {
+  fill: string;
+  kind: TileKind;
+  type: FileType;
+  detail: number; // extra honey, see tile-details.ts
+  variant: number; // shade and gradient, see variety.ts
+}
+/** The art of the tile for a path; `fill` = its project's yellow at its depth. */
+export function artFor(rel: string, kind: TileKind, fill: string): TileArt {
+  const variant = variantFor(rel);
+  const file = kind === 'file';
+  return { fill: vary(fill, variant), kind, type: file ? typeOf(rel) : 'other', detail: file ? detailFor(rel) : 0, variant };
+}
+/** A plain tile, for the legend. */
+export const plainArt = (fill: string, kind: TileKind, type: FileType = 'other'): TileArt => ({ fill, kind, type, detail: 0, variant: 0 });
+
 export interface Sprite {
   img: HTMLCanvasElement;
   R: number; // hexagon radius inside the image
@@ -108,7 +127,8 @@ function miniComb(g: Ctx, R: number, c: Rgb, rand: () => number, fine: boolean):
   }
 }
 
-function paint(g: Ctx, R: number, c: Rgb, kind: TileKind, stamp: StampKind, detail: number): void {
+function paint(g: Ctx, R: number, { fill, kind, type, detail, variant }: TileArt, stamp: StampKind, named: boolean): void {
+  const c = toRgb(fill);
   const fine = R > 20;
   const rand = random(kind === 'folder' ? 131 : 97);
   const wax = tone(c, 0.38);
@@ -136,9 +156,12 @@ function paint(g: Ctx, R: number, c: Rgb, kind: TileKind, stamp: StampKind, deta
   g.clip();
   if (kind === 'file') honeyPool(g, R, c, rand, fine);
   else miniComb(g, R, c, rand, fine);
+  drawWash(g, R, c, variant);
+  if (kind === 'file') drawPattern(g, R, c, type, !named);
   g.restore();
   if (!fine) return;
   if (detail) decorate(g, R, c, detail);
+  if (kind === 'file' && named) drawMark(g, R, c, type);
   let y = -R * 0.53;
   if (kind === 'folder') {
     g.beginPath();
@@ -156,20 +179,30 @@ function paint(g: Ctx, R: number, c: Rgb, kind: TileKind, stamp: StampKind, deta
 }
 
 const SIZES = [12, 24, 48, 96, 192];
+const MOST_PIXELS = 24_000_000; // about 100 MB of sprites; the ones not used for longest go first
 const sprites = new Map<string, Sprite>();
+let pixels = 0;
 
-/** The pre-drawn tile whose radius suits `px` device pixels. */
-export function tileSprite(fill: string, stamp: StampKind, kind: TileKind, px: number, detail = 0): Sprite {
+/** The pre-drawn tile whose radius suits `px` device pixels. `named` = it is big enough to carry its name. */
+export function tileSprite(art: TileArt, stamp: StampKind, px: number, named = false): Sprite {
   const R = SIZES.find((s) => s >= px * 0.9) ?? SIZES[SIZES.length - 1];
-  const key = `${fill}${stamp}${kind}${R > 20 ? detail : 0}/${R}`;
+  const key = `${art.fill}${stamp}${art.kind}${art.type}${art.variant}${R > 20 ? art.detail : 0}${named}/${R}`;
   let s = sprites.get(key);
-  if (!s) {
+  if (s) sprites.delete(key); // put back at the end: used just now
+  else {
     const img = document.createElement('canvas');
     img.width = img.height = 2 * R + 4;
     const g = img.getContext('2d')!;
     g.translate(R + 2, R + 2);
-    paint(g, R, toRgb(fill), kind, stamp, detail);
-    sprites.set(key, (s = { img, R }));
+    paint(g, R, art, stamp, named);
+    s = { img, R };
+    pixels += img.width ** 2;
+  }
+  sprites.set(key, s);
+  for (const [k, old] of sprites) {
+    if (pixels <= MOST_PIXELS) break;
+    sprites.delete(k);
+    pixels -= old.img.width ** 2;
   }
   return s;
 }

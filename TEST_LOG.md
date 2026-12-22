@@ -130,3 +130,12 @@ What was tested and the real results.
 - Glow shows writes only (reads cannot be seen), fades over 5 minutes; a delete lights its folder for 15 s.
 - Fixed `snapshots.ts`: several new files with identical text could stop live updates.
 - Open: a few one-hex gaps between folders; pause while hidden not tested; idle load 0.5-3.3%; portable exe not rebuilt.
+
+## V1.2.1 R2 file types, twinkle, shades, 2026-12-22
+- `npm --prefix app test` 81/81, build PASS, smoke OK. Screenshots `references/ui-smoke/V1.2.1-*.png`.
+- Types: Markdown, code, web/style, picture, data, other (`.txt`, `.log`, `.bak`). Depth shading now shows only on average. Portable exe not rebuilt.
+
+## V1.3.0 R1 working bees, 2026-12-22
+- `npm --prefix app test` 88/88, build PASS, smoke OK. Detection run on the real transcripts showed 2 agents, matching a separate probe; tests use made-up transcripts. Screenshots `references/ui-smoke/V1.3.0-*.png`.
+- An agent counts as working for 90 s (5 min during a running tool). Shell edits name no file, so they are matched by guess. The count includes visiting bees for unclaimed changes.
+- Open: load 3-4% with bees; pause while hidden not tested; portable exe not rebuilt.

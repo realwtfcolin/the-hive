@@ -30,6 +30,12 @@ contextBridge.exposeInMainWorld('hive', {
     ipcRenderer.on('tree:changed', h);
     return () => ipcRenderer.removeListener('tree:changed', h);
   },
+  startAgents: (projectId: string): Promise<void> => ipcRenderer.invoke('agents:start', projectId),
+  onAgents: (cb: (list: unknown) => void): (() => void) => {
+    const h = (_e: unknown, list: unknown): void => cb(list);
+    ipcRenderer.on('agents:now', h);
+    return () => ipcRenderer.removeListener('agents:now', h);
+  },
   openFile: (projectId: string, rel: string, mode: 'open' | 'reveal'): Promise<string> =>
     ipcRenderer.invoke('preview:open', projectId, rel, mode),
 });

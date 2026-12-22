@@ -3,7 +3,7 @@
 import { HEX_SIZE, type HoneyMap } from '../panes/honeycomb-layout';
 import type { Spot } from './activity';
 import { hexTrace } from './ink';
-import { kindOf, onScreen, sectionOutline, strokeWorld, TILE, type Scene, type Shot } from './scene';
+import { isNamed, onScreen, sectionOutline, strokeWorld, TILE, type Scene, type Shot } from './scene';
 import { putTile, tileSprite } from './tile-art';
 
 type Ctx = CanvasRenderingContext2D;
@@ -68,7 +68,7 @@ export function drawGlow(g: Ctx, sc: Scene, s: Shot, spots: Spot[], breath: numb
     if (!t) continue;
     const v = power(p);
     g.globalAlpha = 1;
-    putTile(g, tileSprite(t.fill, sc.looks[p.cell.project].stamp, kindOf(p.cell), r * s.dpr, t.detail), x, y, r);
+    putTile(g, tileSprite(t.art, sc.looks[p.cell.project].stamp, r * s.dpr, isNamed(s)), x, y, r);
     hexTrace(g, x, y, r * 0.97);
     g.globalAlpha = v * 0.42;
     g.fillStyle = '#fff2b8';

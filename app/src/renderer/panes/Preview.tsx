@@ -6,6 +6,7 @@ import { Icon } from '../design/icons';
 import { Markdown } from './Markdown';
 import { Redact, useFileState, useSensitive } from './Redact';
 import { fillForRel, lookForRel } from '../honey/looks';
+import { artFor } from '../honey/tile-art';
 import { TileIcon } from './TileIcon';
 import type { Row } from './tree-model';
 
@@ -107,7 +108,7 @@ export function Preview({ row, project }: { row: Row | null; project: ProjectRoo
   return (
     <aside className="preview" aria-label="Preview">
       <header className="preview-head">
-        <TileIcon look={lookForRel(shown)} fill={fillForRel(shown)} kind={rel || row.node.kind === 'file' || row.node.kind === 'link' ? 'file' : 'folder'} size={64} />
+        <TileIcon look={lookForRel(shown)} art={artFor(shown, rel || row.node.kind === 'file' || row.node.kind === 'link' ? 'file' : 'folder', fillForRel(shown))} size={64} />
         <h2 className="preview-title">{title}</h2>
       </header>
 

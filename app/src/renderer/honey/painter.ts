@@ -1,17 +1,21 @@
 // Runs the map's animation. Three layers are kept in off-screen canvases and repainted only when they change: the hive behind
-// the map, the tiles, and the names. What moves is drawn between them: a falling drop, the glow of activity, the ambient
-// light and the hovered tile. Nothing runs while the map is still, and nothing runs while the window is hidden.
-import type { ChangeItem } from '../app/types';
+// the map, the tiles, and the names. What moves is drawn between them: a falling drop, the glow of activity, single
+// tiles that light up and fade, the hovered tile and the bees. Nothing runs while the map is still, and nothing runs while the window is hidden.
+import type { AgentWork, ChangeItem } from '../app/types';
 import type { HexCell } from '../panes/honeycomb-layout';
 import { Activity } from './activity';
 import { drawBackground } from './background';
+import { drawBees, Drifters } from './bee-art';
 import { drawCurtain, drawDrop } from './drips';
 import { drawGlow } from './glow';
-import { drawHover, drawLight, drawSelected, drawText, drawTiles, sectionOutline, whereIs, type Morph, type Scene, type Shot, type View } from './scene';
+import { drawHover, drawSelected, drawText, drawTiles, sectionOutline, whereIs, type Morph, type Scene, type Shot, type View } from './scene';
+import { Swarm } from './swarm';
+import { Twinkles } from './twinkle';
 
 const ZOOM_MS = 700;
-const SWEEP_EVERY_MS = 12_000;
-const SWEEP_MS = 3_600;
+const DROP_EVERY_MS = 12_000;
+const DROP_MS = 3_600;
+const QUIET_MS = 100; // time between two pictures while only the soft lights move
 const SETTLE_MS = 2_600; // the slosh under a resting pointer fades out over this time
 const GROW_MS = 800;
 const MORPH_MS = 900;
@@ -37,6 +41,12 @@ export class Painter {
   private text = document.createElement('canvas');
   private readonly activity = new Activity();
   private morph: (Morph & { t0: number; many: boolean }) | null = null;
+  private readonly twinkles = new Twinkles();
+  private readonly swarm = new Swarm();
+  private readonly drifters = new Drifters();
+  private beesAt = 0; // last time the bees moved
+  private told = '';
+  private quiet = 0; // timer for the next quiet picture
   private drops = 0;
   private dpr = 1;
   private dirty = true;
@@ -49,52 +59,70 @@ export class Painter {
   private hover: HexCell | null = null;
   private hoverAt = 0;
   private section: Path2D | null = null;
-  private sweepAt = 0;
+  private dropAt = 0;
   private growAt = -1; // -1 = not started, 0 = done
   private readonly timer: number;
   private readonly fader: number;
 
-  constructor(private readonly el: HTMLCanvasElement) {
+  constructor(
+    private readonly el: HTMLCanvasElement,
+    private readonly onBees: (n: { all: number; agents: number }) => void = () => undefined,
+  ) {
     this.timer = window.setInterval(() => {
       if (!this.scene || !this.awake() || reducedMotion()) return;
-      this.sweepAt = performance.now();
+      this.dropAt = performance.now();
       this.drops++;
       this.wake();
-    }, SWEEP_EVERY_MS);
+    }, DROP_EVERY_MS);
     this.fader = window.setInterval(() => {
       if (this.activity.active && document.visibilityState === 'visible') this.wake();
     }, FADE_TICK_MS);
     window.addEventListener('blur', this.rest);
+    window.addEventListener('focus', this.rest);
     document.addEventListener('visibilitychange', this.rest);
   }
 
   destroy(): void {
     clearInterval(this.timer);
     clearInterval(this.fader);
+    clearTimeout(this.quiet);
     cancelAnimationFrame(this.raf);
     window.removeEventListener('blur', this.rest);
+    window.removeEventListener('focus', this.rest);
     document.removeEventListener('visibilitychange', this.rest);
   }
 
   private awake = (): boolean => document.visibilityState === 'visible' && document.hasFocus();
   private rest = (): void => {
-    if (this.awake() || !this.sweepAt) return;
-    this.sweepAt = 0;
+    if (!this.awake()) {
+      this.dropAt = 0;
+      this.twinkles.clear();
+      this.drifters.clear();
+    }
     this.wake();
   };
 
   /** A file was written, added, renamed or deleted: let it glow. */
   noteChange(item: ChangeItem): void {
+    this.swarm.noteChange(item, Date.now());
     if (this.activity.note(item, performance.now())) this.wake();
   }
 
+  /** Which Claude Code agents are working, and on what. */
+  setAgents(list: AgentWork[]): void {
+    this.swarm.setAgents(list, Date.now());
+    this.wake();
+  }
+
   /** What the map is doing, for the ui-smoke. */
-  state(): { glowing: string[]; breathing: boolean; moving: boolean } {
+  state(): { glowing: string[]; breathing: boolean; moving: boolean; twinkling: number; bees: Array<{ id: string; x: number; y: number; busy: boolean; landed: boolean; leaving: boolean }> } {
     const now = performance.now();
     return {
       glowing: this.scene ? this.activity.spots(this.scene.map, now).map((p) => (p.gone ? `deleted in ${p.cell.rel}` : p.cell.rel)) : [],
       breathing: this.activity.breathing(now) && !reducedMotion(),
       moving: !!this.morph,
+      twinkling: this.twinkles.count,
+      bees: [...this.swarm.bees.values()].map(({ id, x, y, busy, landed, leaving }) => ({ id, x, y, busy, landed, leaving })),
     };
   }
 
@@ -112,6 +140,7 @@ export class Painter {
     } else this.morph = null;
     this.scene = s;
     this.heat.clear();
+    this.twinkles.clear();
     this.hover = null;
     this.section = null;
     if (this.growAt < 0) this.growAt = reducedMotion() ? 0 : performance.now();
@@ -155,6 +184,7 @@ export class Painter {
   }
 
   private wake(): void {
+    clearTimeout(this.quiet);
     if (!this.raf) this.raf = requestAnimationFrame(this.frame);
   }
 
@@ -188,12 +218,12 @@ export class Painter {
     const g = this.el.getContext('2d');
     if (!g || !this.scene || !this.w || !this.h) return;
     const still = reducedMotion();
-    const sweeping = !!this.sweepAt && !still && now - this.sweepAt < SWEEP_MS;
+    const dropping = !!this.dropAt && !still && now - this.dropAt < DROP_MS;
     const breathing = !still && this.activity.breathing(now);
-    if ((sweeping || breathing) && !this.dirty && !this.heat.size && !this.hover && now - this.last < 30) return this.wake(); // light or glow alone: 30 fps
+    if ((dropping || breathing || this.swarm.pace() === 30) && !this.dirty && !this.heat.size && !this.hover && now - this.last < 30) return this.wake(); // light, glow or bees alone: 30 fps
     const dt = Math.min(50, now - this.last);
     this.last = now;
-    if (!sweeping) this.sweepAt = 0;
+    if (!dropping) this.dropAt = 0;
     this.stepView(now);
 
     const focused = this.picked >= 0 || this.project >= 0;
@@ -246,19 +276,33 @@ export class Painter {
       drawTiles(this.begin(this.tiles), this.scene, shot);
       drawText(this.begin(this.text), this.scene, shot);
     }
-    const sweep = sweeping ? (now - this.sweepAt) / SWEEP_MS : -1;
+    const twinkling = !still && grow === Infinity && this.awake();
+    if (twinkling) this.twinkles.step(this.scene, shot, now);
+    else this.twinkles.clear();
     const layer = (img: HTMLCanvasElement): void => g.drawImage(img, 0, 0, this.w, this.h);
+    if (twinkling) this.drifters.step(now, this.w, this.h);
+    if (grow === Infinity) this.swarm.step(this.scene.map, this.view, this.w, this.h, Date.now(), Math.min(120, now - this.beesAt), still);
+    this.beesAt = now;
     this.begin(this.el);
     layer(this.back);
-    if (sweep >= 0) drawDrop(g, this.h, sweep, this.drops);
+    if (dropping) drawDrop(g, this.h, (now - this.dropAt) / DROP_MS, this.drops);
+    this.drifters.draw(g, this.w, this.dpr, now);
     layer(this.tiles);
+    this.twinkles.draw(g, this.scene, shot, now);
     if (this.activity.active) drawGlow(g, this.scene, shot, this.activity.spots(this.scene.map, now), breathing ? 0.5 + 0.5 * Math.sin(now / 420) : 1);
-    if (sweep >= 0) drawLight(g, this.scene, shot, sweep);
     drawSelected(g, this.scene, shot);
     drawHover(g, this.scene, shot, this.heat, this.section, calm, still, now);
+    drawBees(g, this.swarm, this.view, this.w, this.h, this.dpr, now, still);
     layer(this.text);
     this.el.dataset.scale = this.view.k.toFixed(5);
 
-    if (this.tween || this.focus !== goal || this.growAt > 0 || this.morph || lifting || sweeping || breathing || (this.hover && calm > 0 && !still)) this.wake();
+    const n = this.swarm.count();
+    if (this.told !== `${n.all}/${n.agents}`) {
+      this.told = `${n.all}/${n.agents}`;
+      this.onBees(n);
+    }
+    const pace = still ? 0 : this.swarm.pace();
+    if (pace === 30 || this.tween || this.focus !== goal || this.growAt > 0 || this.morph || lifting || dropping || breathing || (this.hover && calm > 0 && !still)) this.wake();
+    else if (this.swarm.bees.size || pace || twinkling) this.quiet = window.setTimeout(() => this.wake(), still ? 1_000 : this.drifters.flying ? 50 : QUIET_MS);
   };
 }

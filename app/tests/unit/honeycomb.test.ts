@@ -8,6 +8,8 @@ import {
 } from '../../src/renderer/panes/honeycomb-layout';
 import { evolveHoneycomb } from '../../src/renderer/panes/honeycomb-live';
 import { Activity, FADE_MS } from '../../src/renderer/honey/activity';
+import { typeOf } from '../../src/renderer/honey/file-types';
+import { VARIANTS, variantFor, vary } from '../../src/renderer/honey/variety';
 import { cellUnder } from '../../src/renderer/honey/placement';
 import type { TreeNode } from '../../src/renderer/app/types';
 
@@ -323,6 +325,26 @@ describe('merged honeycomb (R12b)', () => {
     }
     vaultMap.projects.forEach((p, i) => p.cells && expect(touching.has(i), p.name).toBe(true));
     for (const c of vaultMap.cells) expect(cellUnder(vaultMap, ...cellXY(c), 0)).toBe(c);
+  });
+
+  it('mixes the shades inside a project, but every tile stays closest to its own project (V1.2.1)', () => {
+    const rgb = (h: string): number[] => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+    const far = (a: string, b: string): number => Math.hypot(...rgb(a).map((v, i) => v - rgb(b)[i]));
+    const ps = legendEntries(vaultMap);
+    for (const p of ps) {
+      const top = depthFill(1, p.shallow, p.deep);
+      for (let v = 0; v < VARIANTS.length; v++) {
+        const c = vary(top, v);
+        for (const o of ps) if (o !== p) expect(far(c, top), `${p.name} ${v} against ${o.name}`).toBeLessThan(far(c, depthFill(1, o.shallow, o.deep)));
+        for (let d = 1; d < 8; d++) expect(contrast(HEX_LABEL, vary(depthFill(d, p.shallow, p.deep), v)), `${p.name} ${v}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+    for (const c of vaultMap.combs.filter((x) => x.cells.length > 15)) expect(new Set(c.cells.map((i) => variantFor(vaultMap.cells[i].rel))).size).toBeGreaterThan(2);
+  });
+
+  it('knows the kind of a file from its name (V1.2.1)', () => {
+    const names = ['a/README.md', 'x.test.ts', 'x.mjs', 'Run.cmd', 'x.css', 'x.html', 'x.svg', 'x.PNG', 'x.json', 'a/.gitignore', 'x.js.bak', 'x.log', 'LICENSE'];
+    expect(names.map(typeOf)).toEqual(['markdown', 'code', 'code', 'code', 'web', 'web', 'picture', 'picture', 'data', 'data', 'other', 'other', 'other']);
   });
 
   it('maps a hex centre back to its own cell', () => {
