@@ -8,7 +8,7 @@ Part of [[The Hive]]
 
 # TWEAKS: File and Folder Visualizer
 
-**CURRENT ROUND: none**
+**CURRENT ROUND: V1.6.3**
 
 Rules: follow [[Token Efficiency Rules]]. Round contents, files and done-criteria live in `PLAN.md` section 10 (single source; do not copy them here). All items: role: Builder. Plan approved by Colin 2026-12-20 (A1-A5 and the idle-CPU split accepted).
 
@@ -136,6 +136,22 @@ Rules: follow [[Token Efficiency Rules]]. Round contents, files and done-criteri
 **Recommended priority: Medium** (visual work). Colin, 2026-12-22 and 23, chat: "I do not like how the models look at all" (queen and visiting bees); "I do like the agent bees, the session bees". Watched vault stays read-only; no new dependency; do not commit.
 
 - Moved to Done 2026-12-23: V1.6.2-1, V1.6.2-2, V1.6.2-3.
+
+## V1.6.3: Button to jump to the Network Dashboard
+
+**Recommended priority: Medium.** Colin, 2026-12-22 and 23, chat. Watched vault stays read-only; no new dependency; do not commit. Change only The Hive: the dashboard already focuses its open window on a second launch (`Network Dashboard/main.js`, `second-instance`).
+
+- **V1.6.3-1** (role: Builder). In the top bar, right of the version number, a small clickable Network Dashboard icon (the dashboard's own, copied from `Projects/Network Dashboard/assets/icon.svg`), with a tooltip and keyboard focus. A click opens the dashboard the same way its desktop shortcut does, or brings its window to the front if it is already open (also when The Hive is full screen), with no console window and never a second copy. The dashboard path is found relative to the vault, not typed by the page; if it cannot start, say so in a short message. Colin's words: "it'll reopen the dashboard, or go to that window if it's already open. So it's like I'm able to click in between each of them, even in full screen." Check the way back too: the dashboard's Hive icon brings the running, full-screen Hive to the front.
+  - **Done when:** tests cover the launch command (fixed path and arguments, no shell); `npm --prefix app test`, `npm --prefix app run build` and `npm --prefix app run smoke` (alone, without starting the real dashboard) pass; a smoke screenshot shows the icon; `app/package.json` version is 1.6.3; results in `TEST_LOG.md`, saying whether switching was tried with both real windows.
+
+## V1.6.4: Bees walk on their cell, clearer worked-on cell, queen orbits
+
+**Recommended priority: Medium** (visual work). Colin, 2026-12-23, chat. Watched vault stays read-only; no new dependency; respect reduce motion (bees and queen stay still); do not commit.
+
+- **V1.6.4-1** (role: Builder). Zoomed in, a bee at its file no longer just sits: it walks around the cell (legs moving, facing the way it walks, small pauses), both while reading and writing, without covering the file name. Writing looks busier than reading. Catching a bee for its card still works. Code: `renderer/honey/swarm.ts`, `bee-art.ts`.
+- **V1.6.4-2** (role: Builder). Make it obvious which cell is being worked on, at every zoom where names show. Today the running borders come only from file changes (`activity.ts`, `rings.ts`), so a file a bee is only reading has no mark, and seated bees sit at the rim beside neighbouring cells. Give every cell a bee is at its own clear highlight for as long as the bee is there, with two clearly different animations, one for a cell being viewed (for example a calm light sweeping across it) and one for a cell being edited (for example honey filling it with a stronger pulse), told apart by movement and shape, not only colour. Colin's idea: "one animation of the cell being viewed versus one cell being edited". Also check that a write by a watched bee does show its running border (if it does not, find the cause and fix it). Colin's words: "it's not really showing that well if something's being worked on, like which one is being worked on."
+- **V1.6.4-3** (role: Builder). The queen does not sit still: she flies a slow orbit around the area she is watching, and around the hive when nothing is working, clear of the labels, and still goes to build new cells.
+  - **Done when:** tests cover that a seated bee's position changes over time and stays on its cell, that a read-only file is highlighted while a bee is there, and that the queen's position circles her area; `npm --prefix app test`, `npm --prefix app run build` and `npm --prefix app run smoke` (alone) pass; smoke screenshots show a walking bee and the highlighted cell; `app/package.json` version is 1.6.4; results in `TEST_LOG.md`.
 
 ## Done
 - **V1.6.2-1** (Art Director, 2026-12-23). Bee section of `notes/Art Brief.md` rewritten: queen and visiting bee from the worker model, and the queen building a new cell.
