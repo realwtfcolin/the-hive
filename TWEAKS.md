@@ -8,7 +8,7 @@ Part of [[The Hive]]
 
 # TWEAKS: File and Folder Visualizer
 
-**CURRENT ROUND: V1.6.3**
+**CURRENT ROUND: none**
 
 Rules: follow [[Token Efficiency Rules]]. Round contents, files and done-criteria live in `PLAN.md` section 10 (single source; do not copy them here). All items: role: Builder. Plan approved by Colin 2026-12-20 (A1-A5 and the idle-CPU split accepted).
 
@@ -141,20 +141,20 @@ Rules: follow [[Token Efficiency Rules]]. Round contents, files and done-criteri
 
 **Recommended priority: Medium.** Colin, 2026-12-22 and 23, chat. Watched vault stays read-only; no new dependency; do not commit. Change only The Hive: the dashboard already focuses its open window on a second launch (`Network Dashboard/main.js`, `second-instance`).
 
-- **V1.6.3-1** (role: Builder). In the top bar, right of the version number, a small clickable Network Dashboard icon (the dashboard's own, copied from `Projects/Network Dashboard/assets/icon.svg`), with a tooltip and keyboard focus. A click opens the dashboard the same way its desktop shortcut does, or brings its window to the front if it is already open (also when The Hive is full screen), with no console window and never a second copy. The dashboard path is found relative to the vault, not typed by the page; if it cannot start, say so in a short message. Colin's words: "it'll reopen the dashboard, or go to that window if it's already open. So it's like I'm able to click in between each of them, even in full screen." Check the way back too: the dashboard's Hive icon brings the running, full-screen Hive to the front.
-  Done (Debugger 2026-12-23): already built (`app/src/main/dashboard-open.ts`, `renderer/panes/DashboardButton.tsx`); the two failed checks passed in the V1.6.4 run (147/147, smoke OK). Switching with real windows not tried.
-  - **Done when:** tests cover the launch command (fixed path and arguments, no shell); `npm --prefix app test`, `npm --prefix app run build` and `npm --prefix app run smoke` (alone, without starting the real dashboard) pass; a smoke screenshot shows the icon; `app/package.json` version is 1.6.3; results in `TEST_LOG.md`, saying whether switching was tried with both real windows.
-  - 2026-12-23 status: FAILED CHECK. Button built, version 1.6.3, build PASS. Tests 141 pass, 1 fail (500-file watcher timing); smoke fails only "snap to action". Both are in code this item did not touch; not re-run. Switching not tried with real windows. See `TEST_LOG.md` V1.6.3.
+- Moved to Done 2026-12-23: V1.6.3-1.
 
 ## V1.6.5: Blinking file rows for files being edited
 
 **Recommended priority: Medium.** Colin, 2026-12-23, chat. Watched vault stays read-only; no new dependency; do not commit.
 
-- **V1.6.5-1** (role: Builder). In the left file tree, the whole row background of a file being edited blinks softly (keep the icon animation), so it is easy to see which one and where. If it sits inside closed folders, the nearest visible folder row blinks instead; do not open folders or scroll by itself. It stops when the edit ends; text stays readable in both blink states and on the selected row; no more than 2 blinks a second; reduce motion: a steady highlight. Code: `renderer/panes/Tree.tsx`. Colin's words: "blink the background of whichever one's getting edited". **needs Colin (parked 2026-12-23):** Review check failed for V1.6.5: NEEDS-FIX: LOOP: CONTINUE
+- **V1.6.5-1** (role: Builder). In the left file tree, the whole row background of a file being edited blinks softly (keep the icon animation), so it is easy to see which one and where. If it sits inside closed folders, the nearest visible folder row blinks instead; do not open folders or scroll by itself. It stops when the edit ends; text stays readable in both blink states and on the selected row; no more than 2 blinks a second; reduce motion: a steady highlight. Code: `renderer/panes/Tree.tsx`. Colin's words: "blink the background of whichever one's getting edited". **needs Colin (parked 2026-12-23):** The Builder is blocked: I changed no code and added a BLOCKED line under the item in `TWEAKS.md`; it isn't Done and CURRENT ROUND is unchanged. `TEST_LOG.md` has no new entry, since th
   - **Done when:** a test covers which row blinks (file visible, inside closed folders, edit ended); `npm --prefix app test`, `npm --prefix app run build` and `npm --prefix app run smoke` (alone) pass; a smoke screenshot shows a blinking row; `app/package.json` version is 1.6.5; results in `TEST_LOG.md`.
   - 2026-12-23 status: FAILED CHECK. Rows blink, version 1.6.5, build PASS, tests 148/148. Smoke fails "queen says who she is" (live vault gained files) and "snap to action" (failed before too); the blink check passed; not re-run. See `TEST_LOG.md` V1.6.5.
+  - 2026-12-23 Debugger: the feature is already built, do not build it again. The two smoke checks were fixed (`smoke.mjs` queen may be Building; `src/main/smoke.ts` waits for new bees before the snap check), not run. Only run build, test and smoke, then log in `TEST_LOG.md`.
+  - 2026-12-23 status: BLOCKED. Permission denied for `npm --prefix app run build` and `npm --prefix app test` (PowerShell, no approval surface). Smoke not tried. Nothing was run or verified; no code changed.
 
 ## Done
+- **V1.6.3-1** (Builder, 2026-12-23). Network Dashboard button right of the version number: already built (`app/src/main/dashboard-open.ts`, `renderer/panes/DashboardButton.tsx`); the two checks that failed in its own run passed in the V1.6.4 run (147/147, smoke OK). Open: switching between the two real windows not tried. See `TEST_LOG.md` V1.6.3.
 - **V1.6.4-1 to V1.6.4-5** (Builder, 2026-12-23). Bees walk on their cell, read and edit cells each have their own animation (rings now also show on a folded folder), the queen orbits, Snap to action zooms in while she builds, three quiet bee sounds with their own volume. Tests 147/147, build and smoke PASS. Open: sounds not heard by a person; the screenshot shows the edit highlight, not the read sweep. See `TEST_LOG.md` V1.6.4.
 - **V1.6.2-1** (Art Director, 2026-12-23). Bee section of `notes/Art Brief.md` rewritten: queen and visiting bee from the worker model, and the queen building a new cell.
 - **V1.6.2-2, V1.6.2-3** (Builder, 2026-12-23). Queen and visitor drawn from the worker, bees named Forager, Guard or House bee, the queen builds the cell of a new file (`honey/build.ts`, `honey/build-art.ts`). Tests 138/138, build and smoke PASS. See `TEST_LOG.md` V1.6.2.

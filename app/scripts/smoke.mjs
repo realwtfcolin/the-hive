@@ -55,7 +55,7 @@ child.on('exit', (code) => {
     'an edited file blinks in the tree': m.v16?.blinking?.length > 0,
     'the queen builds a new cell and finishes it':m.v16?.building === 1 && m.v16.built === 0,
     'the preview keeps most of the column': m.v16?.share > 0 && m.v16.share <= 0.41,
-    'the queen is there and says who she is': m.v16?.queen?.startsWith('Queen bee') && m.v16.queen.includes('The Assistant') && m.v16.queen.includes('Watching'),
+    'the queen is there and says who she is': m.v16?.queen?.startsWith('Queen bee') && m.v16.queen.includes('The Assistant') && /Watching|Building/.test(m.v16.queen), // the live vault can gain files mid-run
     'snap to action: off at first, then fits every bee': m.v16?.offFirst === true && m.v16.snapped.following === true && m.v16.snapped.saved === 'on' && m.v16.snapped.inView === true,
     'the wheel switches snap off': m.v16?.byHand.following === false && m.v16.byHand.saved === 'off' && m.v16.byHand.pressed === 'false',
     'a card moves the map to its file': m.v16?.went > 4,

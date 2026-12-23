@@ -110,7 +110,11 @@ async function statusAndSnap(win: BrowserWindow, js: (code: string) => Promise<a
   const offFirst = (await state()).pressed === 'false';
   await js(`document.querySelector('${snap}').click()`);
   await wait(1300);
-  const snapped = await state();
+  let snapped = await state();
+  for (let i = 0; i < 10 && !snapped.inView; i++) { // live changes bring new bees that are still flying in
+    await wait(300);
+    snapped = await state();
+  }
   await shot(`${VERSION_LABEL}-snap-on.png`);
   await js("document.querySelector('canvas.honeycomb').dispatchEvent(new WheelEvent('wheel', { deltaY: -40, clientX: 700, clientY: 400, bubbles: true, cancelable: true }))");
   await wait(300);
