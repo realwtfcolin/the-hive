@@ -10,6 +10,13 @@ Part of [[The Hive]]
 
 What was tested and the real results.
 
+## V1.6.4 Walking bees, worked-on cells, queen orbit, close-up, bee sounds, 2026-12-23
+- Build PASS (CONTRAST OK 49 pairs).
+- `npm --prefix app test`: 147/147 pass (new tests: walking and cell marks, queen orbit, close-up, bee sounds).
+- `npm --prefix app run smoke`: SMOKE OK. `V1.6.4-bees-near.png` shows bees on their cells and the edit highlight; the read sweep is covered by the unit test only.
+- Running border on a write: it was missing for a file inside a folded-up folder (no tile of its own); the folder's tile now shows it.
+- Not checked by a person: the sounds, the animations in motion, the camera close-up in the real window.
+
 ## V1.6.3 Network Dashboard button, 2026-12-23
 - Build PASS (CONTRAST OK 49 pairs).
 - `npm --prefix app test`: 141 pass, 1 FAIL: `watcher.test.ts` "burst of 500 files is all reported within 1 s" (timeout, no events; watcher code not touched). The new `dashboard.test.ts` tests pass. Not re-run.

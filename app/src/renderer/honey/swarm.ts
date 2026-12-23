@@ -4,6 +4,7 @@ import type { AgentWork, ChangeItem } from '../app/types';
 import { cellXY, HEX_SIZE, type HexCell, type HoneyMap } from '../panes/honeycomb-layout';
 import { hash, TAU } from './ink';
 import type { View } from './scene';
+import { walkAt } from './walk';
 
 const AT_FILE_MS = 45_000; // after this without a new file, an agent's bee goes round its project
 const SIDE_MS = 8_000; // how long a bee stays at a file changed by a script
@@ -27,6 +28,8 @@ export interface Bee {
   leaving: boolean;
   landed: boolean; // wings folded
   busy: boolean; // working on a write
+  walking: boolean; // about on the cell of its file
+  moving: boolean; // its legs, right now
 }
 
 interface Goal {
@@ -71,6 +74,19 @@ export class Swarm {
     });
   }
 
+  /** The cells a bee is at, and whether somebody there is writing. */
+  marks(map: HoneyMap, now: number): Array<{ cell: HexCell; writing: boolean }> {
+    const out = new Map<HexCell, boolean>();
+    for (const b of this.bees.values()) {
+      if (b.leaving) continue;
+      const side = b.side && b.side.until > now ? b.side.rel : null;
+      const rel = side ?? (b.agent?.file && now - b.agent.at < AT_FILE_MS ? b.agent.file : null);
+      const cell = rel === null ? null : tileOf(map, rel);
+      if (cell) out.set(cell, !!out.get(cell) || side !== null || b.agent?.act === 'write');
+    }
+    return [...out].map(([cell, writing]) => ({ cell, writing }));
+  }
+
   /** Where the bees are: at the places they work on, else where they go round. */
   area(map: HoneyMap, now: number): HexCell[] {
     const places = this.places(map, now);
@@ -81,7 +97,7 @@ export class Swarm {
   pace(): number {
     if (this.held) return this.bees.size > 1 ? 30 : 10;
     if (!this.bees.size) return this.changes.length ? 10 : 0;
-    return [...this.bees.values()].every((b) => b.landed) ? 10 : 30;
+    return [...this.bees.values()].every((b) => b.landed && !b.walking) ? 10 : 30;
   }
 
   setAgents(list: AgentWork[], now: number): void {
@@ -103,7 +119,7 @@ export class Swarm {
   }
 
   private hatch(id: string): Bee {
-    const b: Bee = { id, agent: null, x: NaN, y: 0, vx: 0, vy: 0, angle: 1.6, seed: hash(id, 5), side: null, roam: null, leaving: false, landed: false, busy: false };
+    const b: Bee = { id, agent: null, x: NaN, y: 0, vx: 0, vy: 0, angle: 1.6, seed: hash(id, 5), side: null, roam: null, leaving: false, landed: false, busy: false, walking: false, moving: false };
     this.bees.set(id, b);
     return b;
   }
@@ -164,7 +180,7 @@ export class Swarm {
 
     for (const [b, g] of goals) {
       if (b.id === this.held && !Number.isNaN(b.x)) {
-        [b.vx, b.vy] = [0, 0];
+        [b.vx, b.vy, b.moving] = [0, 0, false];
         continue;
       }
       if (Number.isNaN(b.x)) [b.x, b.y] = [view.x + ((b.seed - 0.5) * w) / k, top]; // flies in from above
@@ -178,9 +194,7 @@ export class Swarm {
         if (near) {
           const ring = 1 + Math.floor(i / SEATS.length) * 0.5;
           const [sx, sy] = SEATS[i % SEATS.length];
-          const buzz = g.act === 'write' && !still ? 0.09 : 0;
-          tx = cx + (sx * ring + Math.sin(now / 150 + b.seed * TAU) * buzz) * HEX_SIZE;
-          ty = cy + (sy * ring + Math.sin(now / 75 + b.seed * TAU) * buzz * 0.6) * HEX_SIZE;
+          [tx, ty] = [cx + sx * ring * HEX_SIZE, cy + sy * ring * HEX_SIZE]; // where it sits with reduced motion
         } else {
           const speed = g.act === 'write' ? 2.1 : g.act === 'read' ? 1.1 : 0.8;
           const a = (still ? 0 : (now / 1000) * speed) + (i / all.length) * TAU + b.seed;
@@ -189,6 +203,18 @@ export class Swarm {
         }
       }
       b.busy = g.act === 'write' && !b.leaving;
+      const step = near && g.cell && !still ? walkAt(b.seed, seated.get(g.cell)!.indexOf(b), now, g.act === 'write') : null;
+      if (step) [tx, ty] = [cx + step.x * HEX_SIZE, cy + step.y * HEX_SIZE];
+      // Once it is there it keeps to the path exactly; a bee already walking may be a little behind after a slow picture.
+      b.walking = !!step && Math.hypot(tx - b.x, ty - b.y) * k < (b.walking ? 40 : 8);
+      b.moving = b.walking && step!.moving;
+      if (b.walking) {
+        [b.x, b.y, b.vx, b.vy, b.landed] = [tx, ty, 0, 0, true];
+        const fidget = b.busy && !b.moving ? Math.sin(now / 95) * 0.35 : 0;
+        const turned = ((step!.heading + fidget - b.angle + Math.PI * 3) % TAU) - Math.PI;
+        b.angle += turned * (1 - Math.exp(-dt / 90));
+        continue;
+      }
       if (still) {
         [b.x, b.y, b.vx, b.vy, b.landed] = [tx, ty, 0, 0, true];
         b.angle = Math.atan2(cy - ty, cx - tx);
@@ -206,7 +232,7 @@ export class Swarm {
       b.y += (b.vy * dt) / 1000;
       const going = Math.hypot(b.vx, b.vy) * k;
       b.landed = near && g.act === 'read' && far < 5 && going < 12;
-      const want = near && far < 14 ? Math.atan2(cy - b.y, cx - b.x) + (b.busy ? Math.sin(now / 95) * 0.3 : 0) : Math.atan2(b.vy, b.vx);
+      const want = near && far < 14 ? Math.atan2(cy - b.y, cx - b.x) :Math.atan2(b.vy, b.vx);
       const off = ((want - b.angle + Math.PI * 3) % TAU) - Math.PI;
       if (going > 6 || near) b.angle += off * (1 - Math.exp(-dt / 90));
     }

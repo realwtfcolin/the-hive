@@ -1,5 +1,6 @@
 // Rules of the interaction sounds (no audio here). The sounds and their names are the Network Dashboard's (src/core/soundrules.js there).
-export interface SoundSettings { on: boolean; volume: number; hover: boolean; hoverVolume: number }
+import type { BeeSound } from './bee-sounds';
+export interface SoundSettings { on: boolean; volume: number; hover: boolean; hoverVolume: number; beeVolume: number }
 // f = start Hz, to = end Hz (glide), d = seconds, g = peak gain before the user volume, t = wave, f2/at = a second note
 interface Spec { f: number; to: number; d: number; g: number; t: OscillatorType; f2?: number; at?: number }
 
@@ -16,9 +17,16 @@ export const SPEC = {
   'run-start': { f: 294, to: 440, d: 0.11, g: 0.85, t: 'sine' },
   'run-end': { f: 440, to: 330, d: 0.11, g: 0.85, t: 'sine', f2: 523, at: 0.05 },
 } satisfies Record<string, Spec>;
-export type SoundName = keyof typeof SPEC;
-export const NAMES = Object.keys(SPEC) as SoundName[];
-export const specOf = (name: SoundName): Spec => SPEC[name];
+// The Hive's own, not the dashboard's: soft and low. Building = a rising hum in two notes, viewing = one high breath,
+// editing = two quick taps.
+const BEE_SPEC: Record<BeeSound, Spec> = {
+  'bee-build': { f: 147, to: 220, d: 0.45, g: 0.45, t: 'triangle', f2: 294, at: 0.18 },
+  'bee-view': { f: 660, to: 700, d: 0.22, g: 0.18, t: 'sine' },
+  'bee-edit': { f: 247, to: 208, d: 0.2, g: 0.4, t: 'triangle', f2: 262, at: 0.11 },
+};
+export type SoundName = keyof typeof SPEC | BeeSound;
+export const NAMES = Object.keys(SPEC) as SoundName[]; // what "Play all sounds" plays
+export const specOf = (name: SoundName): Spec => ({ ...SPEC, ...BEE_SPEC })[name];
 
 const ALWAYS: SoundName[] = ['attention', 'run-end']; // also when the window is not focused
 export const SELECTOR = 'button, [role=button], [role=radio], [role=treeitem], a[href], select, summary, input[type=checkbox]';
@@ -52,10 +60,10 @@ export function hoverGate(): (key: unknown, now: number, blocked: boolean) => bo
   };
 }
 
-/** Gain to play a sound at (0 = silent). */
+/** Gain to play a sound at (0 = silent). `focused` = for a bee sound only that the window can be seen. */
 export function gainFor(name: SoundName, s: SoundSettings, focused: boolean): number {
   if (!s.on || (!focused && !ALWAYS.includes(name))) return 0;
-  const level = SPEC[name].g * clamp(s.volume);
+  const level = specOf(name).g * clamp(s.volume) *(name.startsWith('bee-') ? clamp(s.beeVolume) : 1);
   return name === 'hover' ? (s.hover ? level * clamp(s.hoverVolume) : 0) : level;
 }
 const clamp = (v: number): number => (Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0);

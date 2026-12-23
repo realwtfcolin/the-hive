@@ -4,7 +4,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { gainFor, hoverGate, NAMES, SELECTOR, soundFor, specOf, type SoundName, type SoundSettings } from './rules';
 
 const KEY = 'hive.sound';
-const DEFAULTS: SoundSettings = { on: true, volume: 0.3, hover: true, hoverVolume: 0.5 };
+const DEFAULTS: SoundSettings = { on: true, volume: 0.3, hover: true, hoverVolume: 0.5, beeVolume: 0.5 };
 let cur: SoundSettings | null = null;
 const subs = new Set<() => void>();
 
@@ -40,7 +40,7 @@ export function play(name: SoundName, opts?: { force?: boolean }): void {
   try {
     if (!gestured) return;
     const sp = specOf(name);
-    const g = gainFor(name, getSettings(), opts?.force || document.hasFocus());
+    const g = gainFor(name, getSettings(), opts?.force || (name.startsWith('bee-') ? document.visibilityState === 'visible' : document.hasFocus()));
     if (g <= 0) return;
     const c = (ctx ??= new AudioContext());
     if (c.state === 'suspended') void c.resume();

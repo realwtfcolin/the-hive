@@ -37,6 +37,7 @@ export function SoundSettingsRows() {
         <input type="checkbox" data-sound="none" checked={s.hover} onChange={(e) => setSoundSettings({ hover: e.target.checked })} />
       </label>
       <Volume text="Hover volume" value={s.hoverVolume} onChange={(hoverVolume) => setSoundSettings({ hoverVolume })} />
+      <Volume text="Bee sounds" value={s.beeVolume} onChange={(beeVolume) => setSoundSettings({ beeVolume })} />
       <div className="settings-row">
         <button type="button" className="chip" data-sound="none" aria-disabled={now !== null || undefined} onClick={() => now === null && playAll(setNow)}>Play all sounds</button>
         <span className="muted" aria-live="polite">{now ?? ''}</span>

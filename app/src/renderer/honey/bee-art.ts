@@ -36,7 +36,7 @@ function wing(g: Ctx, side: number, angle: number, blur: boolean): void {
   }
 }
 
-function paint(g: Ctx, angle: number, kind: BeeKind, crown: number, dark: boolean): void {
+function paint(g: Ctx, angle: number, kind: BeeKind, crown: number, dark: boolean, step: number): void {
   const stretch = kind === 'queen' ? QUEEN_STRETCH : 1;
   const ax = (x: number): number => 0.06 + (x - 0.06) * stretch; // the abdomen grows backwards from the fur
   g.lineCap = g.lineJoin = 'round';
@@ -44,7 +44,15 @@ function paint(g: Ctx, angle: number, kind: BeeKind, crown: number, dark: boolea
   g.strokeStyle = '#1c0f02';
   g.lineWidth = 0.06;
   g.beginPath();
-  for (const s of [-1, 1]) for (const [x, a, b] of [[0.34, 0.5, 0.5], [0.18, 0.16, 0.56], [0.04, -0.22, 0.58]]) (g.moveTo(x, s * 0.2), g.lineTo(x + a * 0.25, s * 0.42), g.lineTo(a, s * b));
+  // walking: the legs swing in two threes, each leg against its neighbours
+  const swing = step ? (step === 1 ? 0.13 : -0.13) : 0;
+  const out = step ? 0.07 : 0; // and reach out further, so they show
+  for (const s of [-1, 1]) [[0.34, 0.5, 0.5], [0.18, 0.16, 0.56], [0.04, -0.22, 0.58]].forEach(([x, a, b], i) => {
+    const by = swing * s * (i % 2 ? -1 : 1);
+    g.moveTo(x, s * 0.2);
+    g.lineTo(x + a * 0.25 + by / 2, s * (0.42 + out));
+    g.lineTo(a + by, s * (b + out));
+  });
   g.stroke();
   // abdomen with stripes
   const tail = new Path2D();
@@ -133,13 +141,13 @@ function rimmed(bee: HTMLCanvasElement, R: number): HTMLCanvasElement {
   return img;
 }
 
-interface Looks { kind?: BeeKind; dark?: boolean }
+interface Looks { kind?: BeeKind; dark?: boolean; step?: 0 | 1 | 2 }
 
 /** `flap` = position in the wing beat, or -1 for wings at rest. */
-export function putBee(g: Ctx, x: number, y: number, size: number, angle: number, flap: number, dpr: number, { kind = 'worker', dark = false }: Looks = {}): void {
+export function putBee(g: Ctx, x: number, y: number, size: number, angle: number, flap: number, dpr: number, { kind = 'worker', dark = false, step = 0 }: Looks = {}): void {
   const R = SIZES.find((s) => s >= size * dpr * 0.9) ?? SIZES[2];
   const crown = kind === 'queen' ? crownFor(size) : 0;
-  const key = `${kind}/${R}/${flap}/${dark}/${crown}`;
+  const key = `${kind}/${R}/${flap}/${dark}/${crown}/${step}`;
   let img = sprites.get(key);
   if (!img) {
     img = document.createElement('canvas');
@@ -147,7 +155,7 @@ export function putBee(g: Ctx, x: number, y: number, size: number, angle: number
     const c = img.getContext('2d')!;
     c.translate(img.width / 2, img.height / 2);
     c.scale(R, R);
-    paint(c, flap < 0 ? FOLDED : WINGS[flap % WINGS.length], kind, crown, dark);
+    paint(c, flap < 0 ? FOLDED : WINGS[flap % WINGS.length], kind, crown, dark, step);
     if (!dark) img = rimmed(img, R);
     sprites.set(key, img);
   }
@@ -187,7 +195,7 @@ export function drawBees(g: Ctx, swarm: Swarm, view: View, w: number, h: number,
     g.beginPath();
     g.ellipse(x + size * high, y + size * (high + 0.1), size * 0.86, size * 0.36, b.angle, 0, TAU);
     g.fill();
-    putBee(g, x, y + bob, size, b.angle, still || b.landed ? -1 : beat(now, b.seed), dpr, { kind: kindOf(b.agent) });
+    putBee(g, x, y + bob, size, b.angle, still || b.landed ? -1 : beat(now, b.seed), dpr, { kind: kindOf(b.agent), step: b.moving ? (Math.floor(now / (b.busy ? 80 : 140)) % 2 ? 1 : 2) : 0 });
   }
 }
 

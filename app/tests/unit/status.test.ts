@@ -3,14 +3,15 @@ import { describe, expect, it } from 'vitest';
 import type { AgentWork } from '../../src/renderer/app/types';
 import { BEE_NAMES, beeName, crownFor, kindOf } from '../../src/renderer/honey/bee-kinds';
 import { Builds, WAIT_MS } from '../../src/renderer/honey/build';
+import { CLOSE_UP_MS, CloseUp } from '../../src/renderer/honey/close-up';
 import { BeeCatcher, type HeldBee } from '../../src/renderer/honey/bee-catch';
 import { zoomRange } from '../../src/renderer/honey/limits';
 import { place } from '../../src/renderer/honey/placement';
-import { Queen, QUEEN_ID } from '../../src/renderer/honey/queen';
+import { ORBIT_MS, Queen, QUEEN_ID } from '../../src/renderer/honey/queen';
 import { fitPlaces, Follower, SNAP_EVERY_MS } from '../../src/renderer/honey/snap';
 import { Swarm } from '../../src/renderer/honey/swarm';
 import { beeFacts } from '../../src/renderer/panes/BeeCard';
-import { buildHoneycomb, cellXY } from '../../src/renderer/panes/honeycomb-layout';
+import { buildHoneycomb, cellXY, HEX_SIZE } from '../../src/renderer/panes/honeycomb-layout';
 import { midCut, shortTime, statusRows } from '../../src/renderer/panes/status-list';
 
 const T0 = Date.UTC(2026, 0, 1, 12);
@@ -86,7 +87,6 @@ describe('queen bee', () => {
     expect(q.watching).toBe(true);
     expect(far).toBeGreaterThan(60);
     expect(far).toBeLessThan(140);
-    expect(Math.cos(q.angle - Math.atan2(cy - q.y, cx - q.x))).toBeGreaterThan(0.95); // looks at them
   });
 
   it('is simply there with reduced motion', () => {
@@ -108,6 +108,71 @@ describe('queen bee', () => {
     expect(beeFacts(told!, T0)).toEqual({ title: 'Queen bee', facts: [['Who', 'The Assistant'], ['Now', 'Watching 1 bee']] });
     expect(beeFacts({ ...told!, watching: 0 }, T0).facts[1]).toEqual(['Now', 'Waiting for the next task']);
     expect(s.count().all).toBe(1);
+  });
+
+  it('circles her area, and the hive when nothing works', () => {
+    for (const area of [['a/x1.md'], []]) {
+      const q = new Queen();
+      const cells = area.length ? area.map(cell) : map.cells;
+      const mid = [0, 1].map((i) => cells.reduce((n, c) => n + cellXY(c)[i], 0) / cells.length);
+      const quarters = new Set<string>();
+      for (let t = T0; t < T0 + ORBIT_MS * 1.2; t += 33) {
+        q.step(map, area.map(cell), view, W, H, t, 33, false, false);
+        quarters.add(`${q.x > mid[0]} ${q.y > mid[1]}`);
+      }
+      expect(quarters.size).toBe(4);
+      expect(q.gliding).toBe(true);
+    }
+  });
+
+  it('walks a bee about on its cell and marks the cell, read or written', () => {
+    for (const act of ['read', 'write'] as const) {
+      const s = new Swarm();
+      const near = { ...view, x: cellXY(cell('a/x1.md'))[0], y: cellXY(cell('a/x1.md'))[1], k: 6 };
+      s.setAgents([agent('1', { file: 'a/x1.md', act })], T0);
+      const seen = new Set<string>();
+      let moved = 0;
+      for (let t = T0; t < T0 + 12_000; t += 33) {
+        s.step(map, near, W, H, t, 33, false);
+        const b = s.bees.get('1')!;
+        if (!b.walking) continue;
+        if (b.moving) moved++;
+        seen.add(`${Math.round(b.x)} ${Math.round(b.y)}`);
+        const [x, y] = cellXY(cell('a/x1.md'));
+        expect(Math.hypot(b.x - x, b.y - y)).toBeLessThan(HEX_SIZE);
+        expect(Math.abs(b.y - y)).toBeGreaterThan(HEX_SIZE * 0.5); // clear of the name
+      }
+      expect(seen.size).toBeGreaterThan(5);
+      expect(moved).toBeGreaterThan(50);
+      expect(s.marks(map, T0 + 1000)).toEqual([{ cell: cell('a/x1.md'), writing: act === 'write' }]);
+    }
+  });
+});
+
+describe('the camera close-up on the queen (V1.6.4)', () => {
+  const view = { x: 1, y: 2, k: 2 };
+  const look = (built: string[], others: string[] = []) => ({ built: built.map(cell), others: () => others.map(cell), view, bounds, w: W, h: H });
+
+  it('zooms in while she builds, then goes back, or to the other work', () => {
+    const c = new CloseUp();
+    expect(c.step(T0, look([]))).toBeNull();
+    expect(c.step(T0 + 10, look(['a/x1.md']))).toEqual(fitPlaces([cell('a/x1.md')], bounds, W, H));
+    expect(c.step(T0 + 500, look(['a/x1.md']))).toBeNull();
+    expect(c.step(T0 + 2000, look([]))).toEqual(view);
+    expect(c.active).toBe(false);
+    expect(c.seen('a/x1.md', T0 + 2100)).toBe(true);
+    c.step(T0 + 3000, look(['a/x2.md']));
+    expect(c.step(T0 + 5000, look([], ['b/y1.md']))).toEqual(fitPlaces([cell('b/y1.md')], bounds, W, H));
+  });
+
+  it('gives a burst one close-up, and never longer than the limit', () => {
+    const c = new CloseUp();
+    expect(c.step(T0, look(['a/x1.md', 'a/x2.md', 'a/x3.md']))).not.toBeNull();
+    for (let t = 100; t < CLOSE_UP_MS; t += 100) expect(c.step(T0 + t, look([`a/x${4 + (t % 5)}.md`]))).toBeNull();
+    expect(c.step(T0 + CLOSE_UP_MS, look(['a/x9.md']))).toEqual(view);
+    expect(c.step(T0 + CLOSE_UP_MS + 100, look(['a/x9.md']))).toBeNull();
+    c.cancel();
+    expect(c.active).toBe(false);
   });
 });
 

@@ -46,7 +46,13 @@ export class Activity {
         do at = at.includes('/') ? at.slice(0, at.lastIndexOf('/')) : '';
         while (at && !map.byRel.has(at));
       }
-      const i = map.byRel.get(at);
+      let i = map.byRel.get(at);
+      // A file inside a folded-up folder has no tile of its own: the folder's tile shows its changes.
+      for (let up = at; i == null && up.includes('/'); ) {
+        up = up.slice(0, up.lastIndexOf('/'));
+        const j = map.byRel.get(up);
+        if (j != null && map.cells[j].kind === 'collapsed') i = j;
+      }
       if (i == null) continue;
       const key = `${m.gone}${i}`;
       if ((best.get(key)?.v ?? 0) < v) best.set(key, { cell: map.cells[i], gone: m.gone, v });
