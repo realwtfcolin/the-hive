@@ -3,7 +3,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEve
 import type { TreeNode } from '../app/types';
 import { Icon } from '../design/icons';
 import { lookForRel } from '../honey/looks';
-import { markedRows, useRecent } from './recent';
+import { markedRows, useEditing, useRecent } from './recent';
+import type { WorkingBee } from './status-list';
 import { expandToDepth, flatten, lookOf, type Row } from './tree-model';
 
 const ROW_H = 26;
@@ -14,10 +15,11 @@ interface Props {
   root: TreeNode;
   inMemory: boolean;
   selectedKey: string | null;
+  bees: WorkingBee[]; // the rows of the files they edit blink
   onSelect: (row: Row) => void;
 }
 
-export function Tree({ root, inMemory, selectedKey, onSelect }: Props) {
+export function Tree({ root, inMemory, selectedKey, bees, onSelect }: Props) {
   const [expanded, setExpanded] = useState<Set<string>>(() => expandToDepth(root, 1));
   const [scrollTop, setScrollTop] = useState(0);
   const [viewH, setViewH] = useState(600);
@@ -36,6 +38,7 @@ export function Tree({ root, inMemory, selectedKey, onSelect }: Props) {
   const index = useMemo(() => new Map(rows.map((r, i) => [r.key, i])), [rows]);
   const recent = useRecent();
   const live = useMemo(() => markedRows(recent, index), [recent, index]);
+  const editing = markedRows(useEditing(bees), index);
   const first = Math.max(0, Math.floor(scrollTop / ROW_H) - OVERSCAN);
   const last = Math.min(rows.length, Math.ceil((scrollTop + viewH) / ROW_H) + OVERSCAN);
   const sel = selectedKey != null ? index.get(selectedKey) ?? -1 : -1;
@@ -107,7 +110,7 @@ export function Tree({ root, inMemory, selectedKey, onSelect }: Props) {
               aria-level={r.depth + 1}
               aria-expanded={r.expandable ? r.expanded : undefined}
               aria-selected={i === sel}
-              className={`tree-row${i === sel ? ' is-selected' : ''}${live.has(r.key) ? ' is-live' : ''}`}
+              className={`tree-row${i === sel ? ' is-selected' : ''}${live.has(r.key) ? ' is-live' : ''}${editing.has(r.key) ? ' is-editing' : ''}`}
               style={{ top: i * ROW_H, paddingLeft: 8 + r.depth * INDENT, ['--row-colour' as string]: lookForRel(r.key).shallow }}
               onClick={() => {
                 onSelect(r);

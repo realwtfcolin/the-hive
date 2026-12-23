@@ -158,7 +158,7 @@ export function App() {
         {error && <div className="error" role="alert">Could not read this folder: {error}</div>}
         {result && !error && (
           <ErrorBoundary label="file tree">
-            <Tree root={result.root} inMemory={project?.kind === 'memory'} selectedKey={selected?.key ?? null} onSelect={onSelect} />
+            <Tree root={result.root} inMemory={project?.kind === 'memory'} selectedKey={selected?.key ?? null} bees={bees} onSelect={onSelect} />
           </ErrorBoundary>
         )}
         {!result && !error && <div className="tree-skeleton" aria-hidden="true" />}

@@ -1,6 +1,8 @@
-// Files changed in the last seconds, for the file tree.
+// Files changed in the last seconds, and files being edited, for the file tree.
 import { useEffect, useState } from 'react';
 import { SHOW_MS } from '../honey/activity';
+import { doing } from './BeeCard';
+import type { WorkingBee } from './status-list';
 
 export function useRecent(): ReadonlySet<string> {
   const [recent, setRecent] = useState<ReadonlySet<string>>(new Set());
@@ -26,6 +28,27 @@ export function useRecent(): ReadonlySet<string> {
     };
   }, []);
   return recent;
+}
+
+/** The files being edited right now: where an agent is writing, or a bee is at a change a script made. */
+export function editedFiles(bees: WorkingBee[], now: number): Set<string> {
+  const out = new Set<string>();
+  for (const { agent, side } of bees) {
+    if (side) out.add(side);
+    else if (agent?.file && doing(agent, now) === 'Writing') out.add(agent.file);
+  }
+  return out;
+}
+
+/** editedFiles, looked at again every second: an edit also ends just by time passing. */
+export function useEditing(bees: WorkingBee[]): Set<string> {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!bees.length) return;
+    const timer = window.setInterval(() => tick((n) => n + 1), 1_000);
+    return () => clearInterval(timer);
+  }, [bees]);
+  return editedFiles(bees, Date.now());
 }
 
 /** The rows to mark: the file itself, or the nearest folder above it that is showing. */

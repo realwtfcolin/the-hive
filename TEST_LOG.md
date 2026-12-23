@@ -10,6 +10,11 @@ Part of [[The Hive]]
 
 What was tested and the real results.
 
+## V1.6.5 Blinking file rows for files being edited, 2026-12-23
+- Build PASS (CONTRAST OK 49 pairs). `npm --prefix app test`: 148/148 pass.
+- `npm --prefix app run smoke`: SMOKE FAILED on two checks, not re-run: "the queen is there and says who she is" (she said "Building 3 new cells", the live vault gained files during the run) and "snap to action: off at first, then fits every bee" (also failed in V1.6.3). The new check "an edited file blinks in the tree" passed; all others passed.
+- `V1.6.5-tree-blink.png` shows lit rows (files and closed folders). Not checked by a person: the blink in motion.
+
 ## V1.6.4 Walking bees, worked-on cells, queen orbit, close-up, bee sounds, 2026-12-23
 - Build PASS (CONTRAST OK 49 pairs).
 - `npm --prefix app test`: 147/147 pass (new tests: walking and cell marks, queen orbit, close-up, bee sounds).

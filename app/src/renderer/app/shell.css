@@ -72,6 +72,12 @@
 .tree-caret.is-open { transform: rotate(90deg); }
 .tree-name { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .tree-icon { position: relative; display: inline-flex; flex: none; }
+/* A file being edited: its whole row blinks softly, once in 1.2 s. With reduced motion it is lit and stays. */
+.tree-row.is-editing { background: color-mix(in srgb, var(--amber) 26%, transparent); color: var(--text); animation: tree-blink 1.2s ease-in-out infinite; }
+.tree-row.is-editing.is-selected { --blink-off: var(--bg-hover); }
+@keyframes tree-blink { 50% { background: var(--blink-off, transparent); } }
+[data-reduce-motion='true'] .tree-row.is-editing { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .tree-row.is-editing { animation: none !important; } }
 /* A file that was just changed: borders run outwards from its icon, like on the map */
 .tree-row.is-live { color: var(--text); }
 .tree-ring { position: absolute; inset: 0; color: var(--amber); stroke-width: 2.4; opacity: 0; pointer-events: none; animation: tree-ring 1.7s cubic-bezier(0.2, 0.6, 0.4, 1) infinite; }

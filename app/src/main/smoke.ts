@@ -98,6 +98,10 @@ async function statusAndSnap(win: BrowserWindow, js: (code: string) => Promise<a
   const cards = await js("[...document.querySelectorAll('.status-card')].map((e) => e.innerText)");
   const share = await js("document.querySelector('.status-now').offsetHeight / document.querySelector('.right').offsetHeight");
   await shot(`${VERSION_LABEL}-status-now.png`);
+  // the change above is somebody's edit: its row, or the closed folder, blinks
+  await until(js, "!!document.querySelector('.tree-row.is-editing')");
+  const blinking = await js("[...document.querySelectorAll('.tree-row.is-editing')].map((e) => e.title)");
+  await shot(`${VERSION_LABEL}-tree-blink.png`); // at once: the blink starts lit
   await js("[...document.querySelectorAll('.bee-buttons button')].at(-1).focus()");
   await wait(500);
   const queen = await js("document.querySelector('.bee-card')?.innerText ?? ''");
@@ -126,7 +130,7 @@ async function statusAndSnap(win: BrowserWindow, js: (code: string) => Promise<a
   const built = await js('window.__hiveMapState().building');
   await js("document.querySelector('.map-tools [aria-label=\"Fit the whole hive in view\"]').click()");
   await wait(1200);
-  return { cards, share, queen, offFirst, snapped, byHand, went, building, built };
+  return { blinking, cards, share, queen,offFirst, snapped, byHand, went, building, built };
 }
 
 /** V1.4.0: turn the wheel far out, use the fit button, open the heat map. */

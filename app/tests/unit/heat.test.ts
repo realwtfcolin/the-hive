@@ -7,7 +7,8 @@ import { HeatLog } from '../../src/main/heat';
 import { COLD, FILE_TOP, heatColour, heatOf, inkOn, spreadHeat, STOPS } from '../../src/renderer/honey/heat';
 import { clampView, fitView, zoomRange } from '../../src/renderer/honey/limits';
 import { buildHoneycomb } from '../../src/renderer/panes/honeycomb-layout';
-import { markedRows } from '../../src/renderer/panes/recent';
+import { editedFiles, markedRows } from '../../src/renderer/panes/recent';
+import type { AgentWork } from '../../src/renderer/app/types';
 
 const DAY = 86_400_000;
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hive-heat-'));
@@ -57,6 +58,18 @@ describe('heat counts (V1.4.0)', () => {
   it('marks a changed file in the tree, or the closed folder it is in', () => {
     const shown = new Set(['a', 'b', 'b/x.md']);
     expect([...markedRows(new Set(['a/deep/y.md', 'b/x.md', 'b/gone.md']), shown)]).toEqual(['a', 'b/x.md', 'b']);
+  });
+
+  it('blinks the row of a file being edited, or its closed folder, until the edit ends', () => {
+    const shown = new Set(['a', 'b', 'b/x.md']);
+    const bee = (file: string, act: 'write' | 'read') => ({ id: file, side: null, agent: { file, act, at: 1_000 } as AgentWork });
+    const rows = (bees: Parameters<typeof editedFiles>[0], now: number) => [...markedRows(editedFiles(bees, now), shown)];
+    expect(rows([bee('b/x.md', 'write')], 2_000)).toEqual(['b/x.md']); // the file shows
+    expect(rows([bee('a/deep/y.md', 'write')], 2_000)).toEqual(['a']); // inside closed folders
+    expect(rows([{ id: 'v', agent: null, side: 'a/z.md' }], 2_000)).toEqual(['a']); // changed by a script
+    expect(rows([bee('b/x.md', 'read')], 2_000)).toEqual([]); // it went on to read
+    expect(rows([bee('b/x.md', 'write')], 60_000)).toEqual([]); // nothing written for a while
+    expect(rows([], 2_000)).toEqual([]);
   });
 });
 
