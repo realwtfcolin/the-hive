@@ -23,6 +23,7 @@
 .brand-mark { color: var(--amber); }
 .brand-name { font-size: var(--fs-lg); font-weight: 700; letter-spacing: -0.01em; }
 .brand-version { font-size: var(--fs-xs); color: var(--text-3); padding-top: 3px; }
+.dash-error { font-size: var(--fs-xs); color: #ff8a8a; white-space: nowrap; }
 .chip {
   display: inline-flex; align-items: center; gap: 6px; flex: none; height: 32px; padding: 0 var(--s3);
   border: var(--bw) solid var(--line); border-radius: var(--r-md); background: transparent; color: var(--text-2);

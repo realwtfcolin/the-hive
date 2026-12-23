@@ -1,5 +1,6 @@
 // Top bar: brand mark, live counts and the version label. (R12: the memory-type project tabs are gone; the map shows the whole vault.)
 import type { TreeResult } from '../app/types';
+import { DashboardButton } from './DashboardButton';
 import { Icon } from '../design/icons';
 import { useSensitive } from './Redact';
 import { RestartButton } from './RestartButton';
@@ -21,6 +22,7 @@ export function Toolbar({ version, result, loading, onSettings }: Props) {
         <Icon name="hive" size={22} className="brand-mark" />
         <span className="brand-name">The Hive</span>
         <span className="brand-version">{version}</span>
+        <DashboardButton />
       </div>
 
       <RefreshNote />

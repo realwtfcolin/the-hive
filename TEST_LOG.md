@@ -10,6 +10,12 @@ Part of [[The Hive]]
 
 What was tested and the real results.
 
+## V1.6.3 Network Dashboard button, 2026-12-23
+- Build PASS (CONTRAST OK 49 pairs).
+- `npm --prefix app test`: 141 pass, 1 FAIL: `watcher.test.ts` "burst of 500 files is all reported within 1 s" (timeout, no events; watcher code not touched). The new `dashboard.test.ts` tests pass. Not re-run.
+- `npm --prefix app run smoke`: SMOKE FAILED on one check, "snap to action: off at first, then fits every bee" (`inView` false; snap code not touched). All other checks ok, including the new icon check; `V1.6.3-topbar.png` shows the icon. Not re-run.
+- Switching was NOT tried with both real windows (neither way); the smoke never starts the real dashboard.
+
 ## V1.0.2 Biggest folder in the middle, 2026-12-22
 - `npm --prefix app run build` PASS (CONTRAST OK 36 pairs); `npm --prefix app test` 10 files, 68 pass, 0 fail; `npm --prefix app run smoke` SMOKE OK 12/12 (945 files, 125 folders). Screenshots `R12b-honeycomb-whole.png` and `R12b-honeycomb.png` updated.
 - New test (fixture: Alpha's biggest folder is a sub-folder with a big folder two levels down; Beta's is its top folder): the biggest folder is placed first and is closed in all around (only seams under 20 degrees, narrower than the smallest folder), every folder touches its tree neighbour, and the big deep folder hangs off its own parent.

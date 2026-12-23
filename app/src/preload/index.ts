@@ -49,6 +49,7 @@ contextBridge.exposeInMainWorld('hive', {
   },
   updateWaiting: (): Promise<boolean> => ipcRenderer.invoke('app:update-waiting'),
   restart: (): Promise<boolean> => ipcRenderer.invoke('app:restart'),
+  openDashboard: (): Promise<unknown> => ipcRenderer.invoke('dashboard:open'),
   onRefreshKey: (cb: () => void): (() => void) => {
     const h = (): void => cb();
     ipcRenderer.on('window:refresh-key', h);

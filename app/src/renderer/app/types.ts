@@ -158,6 +158,7 @@ declare global {
       onFullscreen: (cb: (on: boolean) => void) => () => void;
       updateWaiting: () => Promise<boolean>; // a newer build of the app is ready
       restart: () => Promise<boolean>;
+      openDashboard: () => Promise<{ ok: boolean; error?: string }>;
       onRefreshKey: (cb: () => void) => () => void;
       openFile: (projectId: string, rel: string, mode: 'open' | 'reveal') => Promise<string>;
     };

@@ -78,6 +78,7 @@ child.on('exit', (code) => {
     'windowed: own title bar with room for the window buttons': r.v151?.off.bar === true && r.v151.off.room >= 138,
     'checks cannot write to the vault': m.v15?.refused === true,
     'no restart button without a newer build': r.v151?.restart === false,
+    'Network Dashboard icon right of the version': r.v151?.dashboard === true,
     'opens full screen, Escape keeps it': r.full === true && r.v151?.escaped === true,
     'refresh button and F5 update in place': r.v151?.busy === 'true' && r.v151.byButton === 'Updated just now' && r.v151.cleared === '' && r.v151.byKey === 'Updated just now' && r.v151.same === true,
     'F11 and the button switch full screen': r.v151?.off.full === false && r.v151.off.button === 'Full screen' && r.v151.on.full === true && r.v151.on.button === 'Exit full screen',

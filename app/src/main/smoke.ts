@@ -218,7 +218,8 @@ async function topBar(win: BrowserWindow, js: (code: string) => Promise<any>, sh
   await press('Full screen');
   await wait(1200);
   const on = { full: win.isFullScreen(), button: await js("document.querySelector('.bar-btns button:last-child').ariaLabel") };
-  return { restart: await js("!!document.querySelector('.restart-btn')"), escaped, busy, byButton, cleared, byKey, off, on, same: await js('window.__same === true') };
+  const dashboard = await js("(() => { const b = document.querySelector('.brand-version + .dash-btn'); return !!b && b.title.length > 0 && b.tabIndex === 0 && b.getBoundingClientRect().width > 0; })()");
+  return { dashboard, restart: await js("!!document.querySelector('.restart-btn')"), escaped, busy, byButton, cleared, byKey, off, on, same: await js('window.__same === true') };
 }
 
 async function drive(win: BrowserWindow, appData: AppData): Promise<void> {
