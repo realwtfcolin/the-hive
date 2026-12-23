@@ -1,6 +1,8 @@
-// The bee, seen from above and facing right, drawn once per size and wing position. Also the dark bees that cross the old
-// comb behind the map now and then.
+// The bees, seen from above and facing right, drawn once per kind, size and wing position. There is one model, the worker; the
+// visitor and the queen are that drawing with the changes named in bee-kinds.ts. Also the dark bees that cross the old comb.
+import { crownFor, kindOf, QUEEN_SIZE, QUEEN_STRETCH, type BeeKind } from './bee-kinds';
 import { TAU } from './ink';
+import type { Queen } from './queen';
 import type { View } from './scene';
 import type { Swarm } from './swarm';
 
@@ -8,7 +10,7 @@ type Ctx = CanvasRenderingContext2D;
 const SIZES = [16, 32, 64]; // half the length of the bee in the image
 const WINGS = [1.45, 1.8, 2.2, 1.8]; // angle of the front wing through one flap
 const FOLDED = 2.72;
-const BOX = 1.45; // half the image, in half bee lengths
+const BOX = 1.9; // half the image, in half worker lengths; the same for every kind, so their centres line up
 const sprites = new Map<string, HTMLCanvasElement>();
 
 function wing(g: Ctx, side: number, angle: number, blur: boolean): void {
@@ -34,7 +36,9 @@ function wing(g: Ctx, side: number, angle: number, blur: boolean): void {
   }
 }
 
-function paint(g: Ctx, angle: number, dark: boolean): void {
+function paint(g: Ctx, angle: number, kind: BeeKind, crown: number, dark: boolean): void {
+  const stretch = kind === 'queen' ? QUEEN_STRETCH : 1;
+  const ax = (x: number): number => 0.06 + (x - 0.06) * stretch; // the abdomen grows backwards from the fur
   g.lineCap = g.lineJoin = 'round';
   // legs
   g.strokeStyle = '#1c0f02';
@@ -45,8 +49,8 @@ function paint(g: Ctx, angle: number, dark: boolean): void {
   // abdomen with stripes
   const tail = new Path2D();
   tail.moveTo(0.06, 0);
-  tail.bezierCurveTo(0.04, -0.4, -0.52, -0.46, -0.98, 0);
-  tail.bezierCurveTo(-0.52, 0.46, 0.04, 0.4, 0.06, 0);
+  tail.bezierCurveTo(ax(0.04), -0.4, ax(-0.52), -0.46, ax(-0.98), 0);
+  tail.bezierCurveTo(ax(-0.52), 0.46, ax(0.04), 0.4, 0.06, 0);
   const amber = g.createLinearGradient(0, -0.36, 0, 0.36);
   for (const [t, c] of [[0, '#ffdc5e'], [0.4, '#ffb514'], [1, '#c26a02']] as const) amber.addColorStop(t, c);
   g.fillStyle = amber;
@@ -56,13 +60,13 @@ function paint(g: Ctx, angle: number, dark: boolean): void {
   g.strokeStyle = '#1f1002';
   g.lineWidth = 0.13;
   g.beginPath();
-  for (const x of [-0.12, -0.38, -0.63]) (g.moveTo(x + 0.06, -0.5), g.quadraticCurveTo(x - 0.1, 0, x + 0.06, 0.5));
+  for (const x of [-0.12, -0.38, -0.63]) (g.moveTo(ax(x + 0.06), -0.5), g.quadraticCurveTo(ax(x - 0.1), 0, ax(x + 0.06), 0.5));
   g.stroke();
   g.fillStyle = '#1f1002';
-  g.fillRect(-1.1, -0.5, 0.29, 1);
+  g.fillRect(ax(-1.1), -0.5, 0.29 * stretch, 1);
   g.fillStyle = 'rgba(255,255,255,.35)';
   g.beginPath();
-  g.ellipse(-0.36, -0.17, 0.36, 0.06, 0.06, 0, TAU);
+  g.ellipse(ax(-0.36), -0.17, 0.36 * stretch, 0.06, 0.06, 0, TAU);
   g.fill();
   g.restore();
   g.lineWidth = 0.075;
@@ -81,7 +85,8 @@ function paint(g: Ctx, angle: number, dark: boolean): void {
   for (const s of [-1, 1]) (g.beginPath(), g.ellipse(0.64, s * 0.15, 0.09, 0.075, s * 0.6, 0, TAU), g.fill());
   // furry middle
   const fur = g.createRadialGradient(0.22, -0.1, 0.02, 0.24, 0, 0.32);
-  for (const [t, c] of [[0, '#ffd98a'], [0.55, '#d98a1a'], [1, '#6d3a05']] as const) fur.addColorStop(t, c);
+  const coat = kind === 'visitor' ? ['#fff6d2', '#ebd9a6', '#a98a4e'] : ['#ffd98a', '#d98a1a', '#6d3a05'];
+  [0, 0.55, 1].forEach((t, i) => fur.addColorStop(t, coat[i]));
   g.fillStyle = fur;
   g.strokeStyle = '#4a2604';
   g.lineWidth = 0.035;
@@ -96,6 +101,18 @@ function paint(g: Ctx, angle: number, dark: boolean): void {
   g.arc(0.24, 0, 0.29, 0, TAU);
   g.fill();
   for (const s of [-1, 1]) wing(g, s, angle, angle !== FOLDED);
+  if (crown) {
+    // a flat base and three points, over the back of the head, pointing forward
+    const base = 0.6 - crown * 0.92;
+    g.beginPath();
+    for (const [x, y] of [[0, -0.42], [0.8, -0.5], [0.42, -0.2], [0.92, 0], [0.42, 0.2], [0.8, 0.5], [0, 0.42]]) g.lineTo(base + x * crown, y * crown);
+    g.closePath();
+    g.fillStyle = '#fff6d2';
+    g.strokeStyle = '#2a1200';
+    g.lineWidth = crown * 0.2;
+    g.stroke();
+    g.fill();
+  }
   if (!dark) return;
   g.globalCompositeOperation = 'source-atop';
   g.fillStyle = 'rgba(28,14,0,.66)';
@@ -116,10 +133,13 @@ function rimmed(bee: HTMLCanvasElement, R: number): HTMLCanvasElement {
   return img;
 }
 
-/** `flap` = position in the wing beat, or -1 for folded wings. */
-export function putBee(g: Ctx, x: number, y: number, size: number, angle: number, flap: number, dpr: number, dark = false): void {
+interface Looks { kind?: BeeKind; dark?: boolean }
+
+/** `flap` = position in the wing beat, or -1 for wings at rest. */
+export function putBee(g: Ctx, x: number, y: number, size: number, angle: number, flap: number, dpr: number, { kind = 'worker', dark = false }: Looks = {}): void {
   const R = SIZES.find((s) => s >= size * dpr * 0.9) ?? SIZES[2];
-  const key = `${R}/${flap}/${dark}`;
+  const crown = kind === 'queen' ? crownFor(size) : 0;
+  const key = `${kind}/${R}/${flap}/${dark}/${crown}`;
   let img = sprites.get(key);
   if (!img) {
     img = document.createElement('canvas');
@@ -127,7 +147,7 @@ export function putBee(g: Ctx, x: number, y: number, size: number, angle: number
     const c = img.getContext('2d')!;
     c.translate(img.width / 2, img.height / 2);
     c.scale(R, R);
-    paint(c, flap < 0 ? FOLDED : WINGS[flap % WINGS.length], dark);
+    paint(c, flap < 0 ? FOLDED : WINGS[flap % WINGS.length], kind, crown, dark);
     if (!dark) img = rimmed(img, R);
     sprites.set(key, img);
   }
@@ -140,8 +160,23 @@ export function putBee(g: Ctx, x: number, y: number, size: number, angle: number
 
 const beat = (now: number, seed: number): number => Math.floor(now / 32 + seed * 4) % WINGS.length;
 
+const sizeAt = (view: View): number => Math.max(16, Math.min(24, 10 * view.k * 0.27));
+
+/** Above the workers. She hovers, so her shadow falls far away; while she builds a cell it is close under her. */
+export function drawQueen(g: Ctx, queen: Queen, view: View, w: number, h: number, dpr: number, now: number, still: boolean): void {
+  const size = sizeAt(view) * QUEEN_SIZE;
+  const [x, y] = [(queen.x - view.x) * view.k + w / 2, (queen.y - view.y) * view.k + h / 2];
+  if (!(x > -90 && y > -90 && x < w + 90 && y < h + 90)) return;
+  const high = queen.atWork ? 0.15 : 0.55;
+  g.fillStyle = 'rgba(20,9,0,.28)';
+  g.beginPath();
+  g.ellipse(x + size * high, y + size * (high + 0.1), size, size * 0.36, queen.angle, 0, TAU);
+  g.fill();
+  putBee(g, x, y, size, queen.angle, still ? -1 : beat(now, 0.3), dpr, { kind: 'queen' });
+}
+
 export function drawBees(g: Ctx, swarm: Swarm, view: View, w: number, h: number, dpr: number, now: number, still: boolean): void {
-  const size = Math.max(16, Math.min(24, 10 * view.k * 0.27));
+  const size = sizeAt(view);
   for (const b of swarm.bees.values()) {
     const x = (b.x - view.x) * view.k + w / 2;
     const y = (b.y - view.y) * view.k + h / 2;
@@ -152,7 +187,7 @@ export function drawBees(g: Ctx, swarm: Swarm, view: View, w: number, h: number,
     g.beginPath();
     g.ellipse(x + size * high, y + size * (high + 0.1), size * 0.86, size * 0.36, b.angle, 0, TAU);
     g.fill();
-    putBee(g, x, y + bob, size, b.angle, still || b.landed ? -1 : beat(now, b.seed), dpr);
+    putBee(g, x, y + bob, size, b.angle, still || b.landed ? -1 : beat(now, b.seed), dpr, { kind: kindOf(b.agent) });
   }
 }
 
@@ -179,7 +214,7 @@ export class Drifters {
       const at = (p: number): [number, number] => [d.dir > 0 ? p * (w + 80) - 40 : w + 40 - p * (w + 80), d.y + Math.sin(p * 9 + d.seed * TAU) * 34 + Math.sin(p * 23) * 9];
       const p = (now - d.t0) / d.life;
       const [[x, y], [nx, ny]] = [at(p), at(p + 0.004)];
-      putBee(g, x, y, d.size, Math.atan2(ny - y, nx - x), beat(now * 0.7, d.seed), dpr, true);
+      putBee(g, x, y, d.size, Math.atan2(ny - y, nx - x), beat(now * 0.7, d.seed), dpr, { dark: true });
     }
   }
 }

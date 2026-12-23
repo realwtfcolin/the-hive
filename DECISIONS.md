@@ -61,7 +61,7 @@ Interview summary, written after rounds 1-4 (Q1-40, R3-1 to R3-10, R4-1 to R4-8)
 
 ## V1.5.0
 - **MCP server:** `app/dist/mcp/server.js` answers Claude's questions about the vault (search, links, recent changes, problems, context cost) over stdio, read-only and without the window. Secrets are taken out before the text is searched, sensitive files are known by path only, and paths outside the vault are refused; the context cost gives only names and sizes of files in `~/.claude`. Colin registers it, the app never does. Reason: fewer tokens spent on looking things up (Colin, 2026-12-22).
-- **One exception to read-only:** queuing a fix from the Problems view adds one line under New in `Claude/notes/Tasks.md` for the Debugger, after a confirm that shows the line. Only `app/src/main/core/task-queue.ts` may do this, and the guard test names it. It starts nothing. Reason: one-click fixes (Colin, 2026-12-22).
+- **One exception to read-only:** queuing fixes from the Problems view adds one line per task (up to 10 problems each, since V1.5.3 several tasks in one write) under New in `Claude/notes/Tasks.md` for the Debugger, after a confirm that shows every line. Only `app/src/main/core/task-queue.ts` may do this, and the guard test names it. It starts nothing. Reason: one-click fixes (Colin, 2026-12-22).
 
 ## Known tensions to watch
 - "More beautiful than Obsidian/Notion" is subjective: handled by the traits list and one early look review.

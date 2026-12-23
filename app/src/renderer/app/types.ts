@@ -142,8 +142,8 @@ declare global {
       startChanges: (projectId: string) => Promise<ChangeItem[]>;
       heat: (projectId: string) => Promise<HeatData>;
       problems: (projectId: string) => Promise<{ items: ProblemItem[]; most: number; canQueue: boolean }>;
-      planFix: (projectId: string, keys: string[]) => Promise<{ ok: boolean; line?: string; error?: string }>;
-      queueFix: (projectId: string, keys: string[], line: string) => Promise<{ ok: boolean; error?: string }>;
+      planFix: (projectId: string, keys: string[]) => Promise<{ ok: boolean; lines?: string[]; error?: string }>;
+      queueFix: (projectId: string, keys: string[], lines: string[]) => Promise<{ ok: boolean; error?: string }>;
       cost: (projectId: string) => Promise<CostReport>;
       readCost: (id: string) => Promise<{ text: string; truncated: boolean }>;
       buildSearch: (projectId: string) => Promise<{ files: number; orphans: number; ms: number }>;
@@ -156,6 +156,8 @@ declare global {
       onAgents: (cb: (list: AgentWork[]) => void) => () => void;
       toggleFullscreen: () => Promise<boolean>;
       onFullscreen: (cb: (on: boolean) => void) => () => void;
+      updateWaiting: () => Promise<boolean>; // a newer build of the app is ready
+      restart: () => Promise<boolean>;
       onRefreshKey: (cb: () => void) => () => void;
       openFile: (projectId: string, rel: string, mode: 'open' | 'reveal') => Promise<string>;
     };

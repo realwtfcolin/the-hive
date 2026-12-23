@@ -1,0 +1,28 @@
+/* The right column: "Status now" above the preview. */
+.right { grid-area: preview; display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; }
+.right > .preview { flex: 1; }
+.status-now { flex: none; display: flex; flex-direction: column; max-height: 40%; min-height: 0; background: var(--bg-1); border: var(--bw) solid var(--line); border-radius: var(--r-lg); overflow: hidden; }
+.status-now h2 { flex: none; justify-content: space-between; padding: var(--s3) var(--s4) var(--s2); }
+.status-now h2 span { color: var(--text); font-variant-numeric: tabular-nums; }
+.status-now ul { display: grid; gap: var(--s2); min-height: 0; margin: 0; padding: 0 var(--s3) var(--s3); overflow: auto; list-style: none; }
+.status-now canvas { flex: none; width: 40px; height: 40px; }
+.status-card, .status-empty { display: flex; align-items: center; gap: var(--s3); min-height: 64px; }
+.status-card { width: 100%; padding: var(--s2) var(--s3); border: var(--bw) solid var(--line); border-radius: var(--r-md); background: var(--bg-2); color: var(--text); font: inherit; font-size: var(--fs-sm); line-height: 1.35; text-align: left; cursor: pointer; transition: background var(--dur) var(--ease); }
+.status-card:hover { background: var(--bg-hover); }
+.status-card:focus-visible { outline: var(--bw-strong) solid var(--amber); outline-offset: calc(-1 * var(--bw-strong)); }
+.status-card[aria-disabled] { cursor: default; background: var(--bg-2); }
+.status-empty { margin: 0; padding: 0 var(--s4) var(--s2); color: var(--text-2); font-size: var(--fs-sm); }
+.status-text { flex: 1; min-width: 0; display: grid; }
+.status-text > * { display: flex; min-width: 0; white-space: nowrap; }
+.status-line b { flex: 1; font-weight: 600; }
+.status-time { color: var(--text-3); font-variant-numeric: tabular-nums; }
+.status-file > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+.status-file > :last-child:not(:first-child) { flex: none; white-space: pre; }
+.status-file.is-none { color: var(--text-3); }
+.status-what { align-items: center; gap: 5px; color: var(--text-2); }
+.status-what i { flex: none; width: 8px; height: 8px; border-radius: 50%; }
+.status-what svg { flex: none; color: var(--amber); }
+.status-project { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.status-now li { min-width: 0; animation: status-in var(--dur) var(--ease); }
+.status-now li.is-gone { opacity: 0; transition: opacity var(--dur) var(--ease); }
+@keyframes status-in { from { opacity: 0; transform: translateY(6px); } }

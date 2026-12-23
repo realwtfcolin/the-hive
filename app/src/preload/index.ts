@@ -17,7 +17,7 @@ contextBridge.exposeInMainWorld('hive', {
   heat: (projectId: string): Promise<unknown> => ipcRenderer.invoke('heat:get', projectId),
   problems: (projectId: string): Promise<unknown> => ipcRenderer.invoke('problems:list', projectId),
   planFix: (projectId: string, keys: string[]): Promise<unknown> => ipcRenderer.invoke('problems:plan', projectId, keys),
-  queueFix: (projectId: string, keys: string[], line: string): Promise<unknown> => ipcRenderer.invoke('problems:queue', projectId, keys, line),
+  queueFix: (projectId: string, keys: string[], lines: string[]): Promise<unknown> => ipcRenderer.invoke('problems:queue', projectId, keys, lines),
   cost: (projectId: string): Promise<unknown> => ipcRenderer.invoke('cost:get', projectId),
   readCost: (id: string): Promise<unknown> => ipcRenderer.invoke('cost:read', id),
   buildSearch: (projectId: string): Promise<unknown> => ipcRenderer.invoke('search:build', projectId),
@@ -47,6 +47,8 @@ contextBridge.exposeInMainWorld('hive', {
     ipcRenderer.on('window:fullscreen-changed', h);
     return () => ipcRenderer.removeListener('window:fullscreen-changed', h);
   },
+  updateWaiting: (): Promise<boolean> => ipcRenderer.invoke('app:update-waiting'),
+  restart: (): Promise<boolean> => ipcRenderer.invoke('app:restart'),
   onRefreshKey: (cb: () => void): (() => void) => {
     const h = (): void => cb();
     ipcRenderer.on('window:refresh-key', h);

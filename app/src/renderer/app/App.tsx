@@ -1,4 +1,4 @@
-// Shell layout: toolbar on top; tree and legend (left), map as hexes or heat map, context cost or problems (centre), preview (right).
+// Shell layout: toolbar on top; tree and legend (left), map as hexes or heat map, context cost or problems (centre), status now and preview (right).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ErrorBoundary } from '../panes/ErrorBoundary';
 import { SettingsDialog } from '../panes/Settings';
@@ -9,6 +9,8 @@ import { ProblemsView } from '../panes/ProblemsView';
 import { SensitiveProvider } from '../panes/Redact';
 import { SearchPalette } from '../panes/SearchPalette';
 import { Stage } from '../panes/Stage';
+import { StatusNow } from '../panes/StatusNow';
+import type { WorkingBee } from '../panes/status-list';
 import { Toolbar } from '../panes/Toolbar';
 import { Tree } from '../panes/Tree';
 import type { HexCell } from '../panes/honeycomb-layout';
@@ -29,6 +31,8 @@ export function App() {
   const [selected, setSelected] = useState<Row | null>(null);
   const [view, setView] = useState<View>('hex');
   const [cost, setCost] = useState<CostItem | null>(null);
+  const [bees, setBees] = useState<WorkingBee[]>([]);
+  const [seek, setSeek] = useState<{ rel: string } | null>(null);
   const panel = view === 'cost' || view === 'problems'; // these lie over the map
 
   useEffect(() => {
@@ -133,11 +137,15 @@ export function App() {
     if (!c.rel) return; // the vault's own centre hex only zooms
     setSelected({ key: c.rel, node: { name: c.name, kind: c.kind }, depth: Math.max(0, c.depth - 1), parentKey: null, expanded: false, expandable: false });
   }, []);
+  const onSeek = useCallback((rel: string) => {
+    setView((v) => (v === 'heat' ? v : 'hex')); // the map may lie under another view
+    setSeek({ rel });
+  }, []);
   const project = projects.find((p) => p.id === current) ?? null;
 
   return (
     <SensitiveProvider>
-    <div className={`shell${panel ? ' is-panel' : ''}`}>
+    <div className={`shell${panel ? ' is-panel' : ''}${view === 'heat' ? ' is-heat' : ''}`}>
       <a className="skip-link" href="#main">Skip to main view</a>
       <Toolbar
         version={info?.version ?? ''}
@@ -165,10 +173,13 @@ export function App() {
         <ErrorBoundary label="main view">
           {view === 'cost' && <CostView projectId={current} picked={cost?.id ?? null} onPick={setCost} />}
           {view === 'problems' && <ProblemsView projectId={current} onOpen={openRel} />}
-          <Stage covered={panel} heat={view === 'heat'} root={result?.root ?? null} projectId={current} selectedRel={selected?.key ?? null} onOpen={onOpenHex} />
+          <Stage covered={panel} heat={view === 'heat'} root={result?.root ?? null} projectId={current} selectedRel={selected?.key ?? null} onOpen={onOpenHex} onBees={setBees} seek={seek} />
         </ErrorBoundary>
       </main>
-      <ErrorBoundary label="preview">{view === 'cost' && cost ? <CostPreview item={cost} /> : <Preview row={selected} project={project} />}</ErrorBoundary>
+      <div className="right">
+        <ErrorBoundary label="status panel"><StatusNow bees={bees} onGo={onSeek} /></ErrorBoundary>
+        <ErrorBoundary label="preview">{view === 'cost' && cost ? <CostPreview item={cost} /> : <Preview row={selected} project={project} />}</ErrorBoundary>
+      </div>
       {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
       {searching && <SearchPalette projectId={current} onOpen={openRel} onClose={() => setSearching(false)} />}
     </div>

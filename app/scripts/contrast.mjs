@@ -29,6 +29,9 @@ for (const fg of ['amber', 'coral', 'mint', 'y-hive', 'y-network', 'y-clip', 'y-
 checks.push(['bg', 'amber', 4.5], ['line-strong', 'bg-1', 1.5]);
 // Honeycomb labels sit on depth-shaded fills between these two ends (sRGB blend, so every step in between passes too).
 for (const bg of ['hex-shallow', 'hex-deep', 'y-hive', 'y-network', 'y-clip', 'y-claude', 'y-else']) checks.push(['hex-label', bg, 4.5]);
+// Heat map: every warm colour stands out from the cold tiles; names are white on cold and one-change tiles, dark on hot ones.
+for (const [n, min] of [[1, 1.4], [2, 2], [3, 3], [4, 4.5], [5, 4.5]]) checks.push([`heat-${n}`, 'heat-cold', min]);
+checks.push(['heat-ink', 'heat-cold', 4.5], ['heat-ink', 'heat-1', 4.5], ...[3, 4, 5].map((n) => ['hex-label', `heat-${n}`, 4.5]));
 
 let failed = 0;
 console.log('Token contrast (WCAG 2.x):');

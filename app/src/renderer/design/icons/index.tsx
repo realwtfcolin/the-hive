@@ -4,10 +4,17 @@ import type { ReactNode, SVGProps } from 'react';
 export type IconName =
   | 'hive' | 'folder' | 'folder-open' | 'file' | 'note' | 'memory' | 'index' | 'settings' | 'skill'
   | 'agent' | 'claude-md' | 'collapsed' | 'link' | 'chevron' | 'search' | 'clock' | 'eye' | 'graph' | 'layers' | 'cell' | 'fit' | 'plus' | 'minus'
-  | 'sound-on' | 'sound-off' | 'refresh' | 'expand' | 'shrink';
+  | 'sound-on' | 'sound-off' | 'refresh' | 'expand' | 'shrink' | 'snap' | 'pencil';
 
 const P: Record<IconName, ReactNode> = {
   fit: <path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15M12 8.2l3.3 1.9v3.8L12 15.8l-3.3-1.9v-3.8Z" />,
+  snap: (
+    <>
+      <path d="M3.5 8V3.5H8M16 3.5h4.5V8M20.5 16v4.5H16M8 20.5H3.5V16" />
+      <path d="M12 8.6 15 10.3v3.4L12 15.4 9 13.7v-3.4Z" fill="currentColor" />
+    </>
+  ),
+  pencil: <path d="M4 20l1.2-4.6L16 4.6l3.4 3.4L8.6 18.8ZM13.6 7l3.4 3.4" />,
   'sound-on': <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5ZM15.5 9a4.2 4.2 0 0 1 0 6M18 6.3a8 8 0 0 1 0 11.4" />,
   'sound-off': <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5ZM16 9.5l5 5M21 9.5l-5 5" />,
   refresh: <path d="M20 12a8 8 0 0 1-14.3 4.9M4 12a8 8 0 0 1 14.3-4.9M18.6 3.2v4h-4M5.4 20.8v-4h4" />,

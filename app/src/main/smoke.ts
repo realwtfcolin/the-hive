@@ -8,6 +8,10 @@ import { blocked } from './core/net-guard';
 import { VERSION_LABEL } from './core/versions';
 
 const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+/** Waits until something is true in the window, at most `most` ms: shorter than a fixed wait, and it does not fail on a slow moment. */
+async function until(js: (code: string) => Promise<unknown>, code: string, most = 10_000): Promise<void> {
+  for (const end = Date.now() + most; Date.now() < end && !(await js(code)); ) await wait(100);
+}
 
 const TREE_ROWS = "JSON.stringify([...document.querySelectorAll('.tree [role=treeitem]')].map((e) => e.title))";
 const MAP_STATE =
@@ -17,7 +21,7 @@ const PREVIEW =
   "(() => { const p = document.querySelector('aside.preview'); return { title: p?.querySelector('.preview-title')?.innerText ?? '', body: (p?.querySelector('.preview-body')?.innerText ?? '').slice(0, 300) }; })()";
 
 // R11: axe-core plus a keyboard-only pass (real key events, no mouse) over the running window.
-const PANES = ['.toolbar', '.tree', '.view-toggle', '.map-tools', '.bee-buttons', '.hex-legend', 'aside.preview'];
+const PANES = ['.toolbar', '.tree', '.view-toggle', '.map-tools', '.bee-buttons', '.hex-legend', '.status-now', 'aside.preview'];
 const PANE_OF = `JSON.stringify(${JSON.stringify(PANES)}.find((s) => document.activeElement?.closest(s)) ?? null)`;
 const DIALOG = "!!document.querySelector('[role=dialog]')";
 
@@ -76,6 +80,55 @@ export function runSmoke(win: BrowserWindow, appData: AppData): void {
   win.webContents.once('did-finish-load', () => void drive(win, appData));
 }
 
+/** V1.6.0: the cards of the bees, the queen and snap to action. Early in the check: after 45 seconds the made-up agents count as thinking. A change that
+ * nobody claims brings a drone; it is only told to the window, nothing is written. */
+async function statusAndSnap(win: BrowserWindow, js: (code: string) => Promise<any>, shot: (name: string) => Promise<void>): Promise<Record<string, unknown>> { // eslint-disable-line @typescript-eslint/no-explicit-any
+  const change = (path: string): void => win.webContents.send('changes:event', { kind: 'modified', path, time: Date.now(), source: 'live', diffAvailable: false });
+  const snap = ".map-tools button[aria-pressed]";
+  const state = async (): Promise<Record<string, unknown>> => {
+    const s = await js("(() => { const { following, bees, queen } = window.__hiveMapState(); const c = document.querySelector('canvas.honeycomb'); return { following, queen, bees: bees.filter((b) => !b.leaving), w: c.clientWidth, h: c.clientHeight, scale: Number(c.dataset.scale) }; })()");
+    return {
+      following: s.following, scale: s.scale, queen: s.queen, inView: s.bees.length > 0 && s.bees.every((b: { sx: number; sy: number }) => b.sx > 0 && b.sy > 0 && b.sx < s.w && b.sy < s.h),
+      saved: await js("localStorage.getItem('hive.snap')"), pressed: await js(`document.querySelector('${snap}').getAttribute('aria-pressed')`),
+    };
+  };
+  change('Claude/Token Efficiency Rules.md');
+  await until(js, "document.querySelectorAll('.status-card').length > 3");
+  await wait(900); // it flies in
+  const cards = await js("[...document.querySelectorAll('.status-card')].map((e) => e.innerText)");
+  const share = await js("document.querySelector('.status-now').offsetHeight / document.querySelector('.right').offsetHeight");
+  await shot(`${VERSION_LABEL}-status-now.png`);
+  await js("[...document.querySelectorAll('.bee-buttons button')].at(-1).focus()");
+  await wait(500);
+  const queen = await js("document.querySelector('.bee-card')?.innerText ?? ''");
+  await shot(`${VERSION_LABEL}-queen.png`);
+  await js('document.activeElement?.blur()');
+  const offFirst = (await state()).pressed === 'false';
+  await js(`document.querySelector('${snap}').click()`);
+  await wait(1300);
+  const snapped = await state();
+  await shot(`${VERSION_LABEL}-snap-on.png`);
+  await js("document.querySelector('canvas.honeycomb').dispatchEvent(new WheelEvent('wheel', { deltaY: -40, clientX: 700, clientY: 400, bubbles: true, cancelable: true }))");
+  await wait(300);
+  const byHand = await state();
+  change('Claude/Claude Home.md'); // the session has this one in hand: no second drone
+  change('Claude/Vault Guide.md');
+  await until(js, "!!document.querySelector('.status-card[title=\"Claude/Vault Guide.md\"]')");
+  await js("[...document.querySelectorAll('.status-card')].at(-1).click()");
+  await wait(1500);
+  const went = (await state()).scale;
+  await shot(`${VERSION_LABEL}-bees-near.png`);
+  await js("window.__hiveMapBuild('Claude/Vault Guide.md')"); // as if it were new; nothing is written
+  await wait(1700); // she has arrived and is drawing the walls
+  const building = await js('window.__hiveMapState().building');
+  await shot(`${VERSION_LABEL}-queen-building.png`);
+  await wait(2500);
+  const built = await js('window.__hiveMapState().building');
+  await js("document.querySelector('.map-tools [aria-label=\"Fit the whole hive in view\"]').click()");
+  await wait(1200);
+  return { cards, share, queen, offFirst, snapped, byHand, went, building, built };
+}
+
 /** V1.4.0: turn the wheel far out, use the fit button, open the heat map. */
 async function zoomAndHeat(js: (code: string) => Promise<any>, shot: (name: string) => Promise<void>): Promise<Record<string, unknown>> { // eslint-disable-line @typescript-eslint/no-explicit-any
   const scale = async (): Promise<number> => (await js(MAP_STATE)).scale;
@@ -124,13 +177,17 @@ async function beesAndPanels(js: (code: string) => Promise<any>, shot: (name: st
   await wait(200);
   const shut = await js("!document.querySelector('.cost-more') && document.activeElement.className.includes('ranking-more')");
   await press('Problems');
-  await wait(2500);
+  await until(js, "!!document.querySelector('.panel-group, .panel-none')"); // none = the vault has no problems now
+  await wait(200);
   const problems = await js("document.querySelector('.panel-view')?.innerText.slice(0, 400) ?? ''");
+  await js("document.querySelector('.panel-group-head input')?.click()");
+  await wait(200);
+  const all = await js("(() => { const g = document.querySelector('.panel-group'); return { shown: !!g, free: g?.querySelectorAll('li input:not(:disabled)').length ?? 0, on: g?.querySelectorAll('li input:checked').length ?? 0 }; })()");
   await shot(`${VERSION_LABEL}-problems.png`);
-  const refused = await js('window.hive.projects().then((l) => window.hive.queueFix((l.find((p) => p.kind === "vault") ?? l[0]).id, [], "")).then((r) => r.ok === false)');
+  const refused = await js('window.hive.projects().then((l) => window.hive.queueFix((l.find((p) => p.kind === "vault") ?? l[0]).id, [], [])).then((r) => r.ok === false)');
   await press('Hexes');
   await wait(300);
-  return { card, cost, places, more, shut, read, problems, refused };
+  return { card, cost, places, more, shut, read, problems, all, refused };
 }
 
 /** V1.5.1: refresh by button and F5 without reloading the window, full screen by F11 and button. */
@@ -156,15 +213,19 @@ async function topBar(win: BrowserWindow, js: (code: string) => Promise<any>, sh
   const byKey = await note();
   key('F11');
   await wait(1200);
-  const off = { full: win.isFullScreen(), button: await js("document.querySelector('.bar-btns button:last-child').ariaLabel") };
+  await shot(`${VERSION_LABEL}-windowed.png`);
+  const off = { full: win.isFullScreen(), bar: await js("document.querySelector('.toolbar').getBoundingClientRect().top === 0 && getComputedStyle(document.querySelector('.toolbar')).getPropertyValue('-webkit-app-region') === 'drag'"), room: await js('innerWidth - document.querySelector(".bar-btns").getBoundingClientRect().right'), button: await js("document.querySelector('.bar-btns button:last-child').ariaLabel") };
   await press('Full screen');
   await wait(1200);
   const on = { full: win.isFullScreen(), button: await js("document.querySelector('.bar-btns button:last-child').ariaLabel") };
-  return { escaped, busy, byButton, cleared, byKey, off, on, same: await js('window.__same === true') };
+  return { restart: await js("!!document.querySelector('.restart-btn')"), escaped, busy, byButton, cleared, byKey, off, on, same: await js('window.__same === true') };
 }
 
 async function drive(win: BrowserWindow, appData: AppData): Promise<void> {
-  const js = (code: string): Promise<any> => win.webContents.executeJavaScript(code); // eslint-disable-line @typescript-eslint/no-explicit-any
+  const js = (code: string): Promise<any> => // eslint-disable-line @typescript-eslint/no-explicit-any
+    win.webContents.executeJavaScript(code).catch((e: unknown) => {
+      throw new Error(`${String(e)} In: ${code.slice(0, 160)}`);
+    });
   const shot = async (name: string): Promise<void> => appData.writeAtomic(`ui-smoke/${name}`, (await win.webContents.capturePage()).toPNG());
   let result: Record<string, unknown>;
   try {
@@ -184,6 +245,7 @@ async function drive(win: BrowserWindow, appData: AppData): Promise<void> {
     const legend = JSON.parse(await js(LEGEND));
     const bees = await js("document.querySelector('.bee-count.on')?.innerText.trim() ?? ''");
     await shot(`${VERSION_LABEL}-honeycomb-whole.png`);
+    const v16 = await statusAndSnap(win, js, shot);
     let probe = await js('window.__hiveMapProbe ? window.__hiveMapProbe() : null');
     let hovered = null;
     let left = null;
@@ -237,7 +299,7 @@ async function drive(win: BrowserWindow, appData: AppData): Promise<void> {
       }
       treeAfterEsc = await js(TREE_ROWS);
     }
-    result.r12 = { v14: await zoomAndHeat(js, shot), v15: await beesAndPanels(js, shot), tabsBar, before, legend, bees, probe, hovered, after, left, preview, out, escVia, treeRows: JSON.parse(treeBefore).length, treeSameAfterClick: treeBefore === treeAfterClick, treeSameAfterEsc: treeBefore === treeAfterEsc };
+    result.r12 = { v16, v14: await zoomAndHeat(js, shot), v15: await beesAndPanels(js, shot), tabsBar, before, legend, bees, probe, hovered, after, left, preview, out, escVia, treeRows: JSON.parse(treeBefore).length, treeSameAfterClick: treeBefore === treeAfterClick, treeSameAfterEsc: treeBefore === treeAfterEsc };
     result.v151 = await topBar(win, js, shot);
     result.r11 = await accessibility(win, js);
     result.blocked = blocked.length;

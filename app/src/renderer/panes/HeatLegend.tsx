@@ -1,8 +1,8 @@
 // What the colours of the heat map mean.
-import { FILE_TOP, FOLDER_TOP, heatColour } from '../honey/heat';
+import { FILE_TOP, FOLDER_TOP, STOPS } from '../honey/heat';
 
 const middle = (top: number): number => Math.round(Math.sqrt(top)); // half-way on the scale of heatOf
-const bar = `linear-gradient(90deg, ${[0, 1 / 3, 2 / 3, 1].map(heatColour).join(', ')})`;
+const bar = `linear-gradient(90deg, ${STOPS.join(', ')})`;
 
 export function HeatLegend({ since }: { since: number }) {
   const early = Date.now() - since < 7 * 86_400_000;

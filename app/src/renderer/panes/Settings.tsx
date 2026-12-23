@@ -42,7 +42,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
         </label>
         <SoundSettingsRows />
         <p className="local-note">
-          The Hive is local only. It reads your folders and sends nothing over the network. It changes nothing in them, except one line in Claude/notes/Tasks.md when you queue a fix and confirm it.
+          The Hive is local only. It reads your folders and sends nothing over the network. It changes nothing in them, except the task lines in Claude/notes/Tasks.md when you queue fixes and confirm them.
         </p>
         <button type="button" className="chip" data-sound="none" onClick={onClose}>Close</button>
       </div>

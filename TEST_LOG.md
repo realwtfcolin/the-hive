@@ -155,3 +155,24 @@ What was tested and the real results.
 
 ## V1.5.2 token podium, 2026-12-22
 - `npm --prefix app test` 116/116, build PASS, smoke OK (re-run after the scroll strip fix). Screenshots `references/ui-smoke/V1.5.2-podium-*.png`. Reduce-motion not tested. Portable exe not rebuilt.
+
+## V1.5.3 frame, thermal heat map, legend, select all, 2026-12-22
+- `npm --prefix app test` 117/117, build PASS (49 contrast pairs), smoke OK. Window buttons and resize edges hit-tested, not clicked. Screenshots `references/ui-smoke/V1.5.3-*.png`. Portable exe not rebuilt.
+
+## V1.5.4 Restart to update, 2026-12-22
+- `npm --prefix app test` 122/122, build PASS, smoke OK. Relaunch tried on a temp copy: old process exited, one new one. Appears only after a full `npm run build` with changed content.
+
+## V1.6.0 Status now, three bees, snap to action, 2026-12-22
+- `npm --prefix app test` 130/130 (new: `status.test.ts`), build PASS (49 contrast pairs), smoke OK 37/37, run alone. Screenshots `references/ui-smoke/V1.6.0-status-now.png`, `-queen.png`, `-snap-on.png`, `-bees-near.png`.
+- First smoke run failed in an old step: "select all" in Problems expected at least one problem, and the vault now has none. The step now waits for the view and accepts an empty list, so "select all" itself was not exercised this time. Smoke errors now name the script that failed.
+- The drone in the smoke comes from a made-up change event; nothing is written to the vault.
+- Not tested: reduced motion in the window (unit tests only cover the queen), the empty panel and the idle queen on screen, more than 4 cards (scrolling), the grey-scale check of the brief. Portable exe not rebuilt.
+
+## V1.6.1 Farthest zoom shows only the projects, 2026-12-22
+- `npm --prefix app test` 133/133 (new: `far.test.ts`, large, small and tiny-vault windows), build PASS (49 contrast pairs), smoke OK, run alone. Screenshot `references/ui-smoke/V1.6.1-zoomed-out.png`: five project names and borders, no folder names or folder borders.
+- Not tested on screen: the fade while zooming in, the heat map at the farthest zoom, the hover outline far out. The short change rings of a folder still show far out. Portable exe not rebuilt.
+
+## V1.6.2 Queen and bees redrawn, worker bee names, queen builds new cells, 2026-12-23
+- `npm --prefix app test` 138/138 (new: fixed names; which file events send the queen; build timing, burst and 3-second limit), build PASS (49 contrast pairs), smoke OK, run alone. Screenshots `references/ui-smoke/V1.6.2-queen-building.png` and `-status-now.png`. The smoke builds an existing cell as if new (`window.__hiveMapBuild`); nothing is written.
+- One earlier test run had `watcher.test.ts` "burst of 500 files" time out; it passed on the next run (watcher not changed this round).
+- Not tested on screen: a really new file while the app runs, a burst, the heat map, reduced motion, the grey-scale comparison of the three bees. Portable exe not rebuilt.

@@ -4,7 +4,7 @@ tags: [file-and-folder-visualizer, history]
 updated: 2026-12-20
 ---
 
-Part of [[File and Folder Visualizer]]
+Part of [[The Hive]]
 
 # File and Folder Visualizer: Project Timeline
 
@@ -15,3 +15,6 @@ Chronological record of what was decided and built. Add a new entry whenever a v
 - Interview round 1 (20 questions) answered in chat: dark Linear/Spotify-inspired Windows desktop window, always open, graph plus file tree, "what changed today" plus overall map, local files only, blur sensitive text, thousands of files. Failure = not more visually appealing than Obsidian, Notion and similar apps.
 - Interview round 2 (Q21-40, follow-ups and challenges) written, waiting for answers.
 - Added to the vault and the Network Dashboard's project list (hub, notes, TWEAKS.md).
+
+## 2026-12-23
+- Moved the 9 oldest Done items out of TWEAKS.md into [[Tweaks Done Archive 2026-12-23]] (31 Done items down to 22).

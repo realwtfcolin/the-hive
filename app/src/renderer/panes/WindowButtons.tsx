@@ -23,6 +23,7 @@ export function RefreshButton() {
 export function FullscreenButton() {
   const [full, setFull] = useState(true); // the window opens full screen
   useEffect(() => window.hive.onFullscreen(setFull), []);
+  useEffect(() => void (document.documentElement.dataset.windowed = String(!full)), [full]); // the top bar becomes the title bar
   const tip = full ? 'Exit full screen' : 'Full screen';
   return (
     <button type="button" className="bar-btn" title={`${tip} (F11)`} aria-label={tip} onClick={() => void window.hive.toggleFullscreen().then(setFull)}>

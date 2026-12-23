@@ -2,6 +2,7 @@
 // Between them the painter draws what moves: the borders of changed files, the ambient light and the hovered tile.
 import { cellXY, depthFill, edgeBetween, HEX_SIZE, type HexCell, type HoneyMap } from '../panes/honeycomb-layout';
 import { dripFor, drawDrip, type Drip } from './drips';
+import { layersAt } from './far';
 import { drawFolderTag, drawLabel, drawPlate, type Rect } from './labels';
 import type { ProjectLook } from './looks';
 import type { Placement } from './placement';
@@ -46,6 +47,7 @@ export interface Shot {
   selected: string | null;
   grow: number; // opening animation: world distance the cells have reached, Infinity when done
   morph: Morph | null;
+  building?: Set<string>; // cells still being built: drawn by build-art.ts instead
 }
 
 export const LABEL_MIN = 38; // hex screen radius (px) from which every hex is labelled
@@ -146,6 +148,7 @@ export function drawTiles(g: Ctx, sc: Scene, s: Shot): void {
   const project = pickedProject(sc, s);
   const shown: Array<[HexCell, number, number, number, number]> = [];
   for (const c of m.cells) {
+    if (s.building?.has(c.rel)) continue;
     const [x, y] = onScreen(s, c);
     if (x < -rs || y < -rs * 3 || x > s.w + rs || y > s.h + rs) continue;
     const size = sizeOf(c, sc, s);
@@ -181,11 +184,12 @@ export function drawTiles(g: Ctx, sc: Scene, s: Shot): void {
 
   // A dark border between folders, an outline in its yellow around each project, and a bead of honey where projects meet.
   const rest = s.morph?.settle ?? 1;
-  g.globalAlpha = rest;
-  if (rs >= 2.5) strokeWorld(g, s, sc.borders, '#1a1004', Math.max(1.5, Math.min(7, rs * 0.2)));
+  const layers = layersAt(s.view.k, s.home.k);
+  g.globalAlpha = rest * layers.borders;
+  if (rs >= 2.5 && layers.borders > 0) strokeWorld(g, s, sc.borders, '#1a1004', Math.max(1.5, Math.min(7, rs * 0.2)));
   sc.outlines.forEach((path, p) => {
     g.globalAlpha = rest * (project >= 0 && project !== p ? 1 - 0.58 * s.focus : 1);
-    strokeWorld(g, s, path, shade(looks[p].shallow, 0.35), 2);
+    strokeWorld(g, s, path, shade(looks[p].shallow, 0.35), 2 + layers.outline);
   });
   g.globalAlpha = rest * (project >= 0 ? 1 - 0.4 * s.focus : 1);
   strokeWorld(g, s, sc.joints, '#5a2e02', Math.max(5, Math.min(12, rs * 0.34)));
@@ -196,18 +200,21 @@ export function drawTiles(g: Ctx, sc: Scene, s: Shot): void {
 }
 
 /** Names and plates, on their own layer: nothing is ever drawn over them. */
-export function drawText(g: Ctx, sc: Scene, s: Shot): void {
+export function drawText(g: Ctx, sc: Scene, s: Shot, ink?: (c: HexCell) => string): void {
   if (s.grow < Infinity) return;
   const rs = HEX_SIZE * s.view.k;
   const project = pickedProject(sc, s);
-  if (rs >= LABEL_MIN) {
+  const { files } = layersAt(s.view.k, s.home.k);
+  if (files > 0) {
     for (const c of sc.map.cells) {
+      if (s.building?.has(c.rel)) continue; // the name comes when the cell is done
       const [x, y] = onScreen(s, c);
       if (x < -rs || y < -rs || x > s.w + rs || y > s.h + rs || sizeOf(c, sc, s) < 0.9) continue;
-      g.globalAlpha = 1 - (1 - alphaOf(c, s, project)) * 0.3; // the tile is darker already; its name stays readable
-      drawLabel(g, c, x, y, rs * TILE);
+      g.globalAlpha = files * (1 - (1 - alphaOf(c, s, project)) * 0.3); // the tile is darker already; its name stays readable
+      drawLabel(g, c, x, y, rs * TILE, ink?.(c));
     }
-  } else drawNames(g, sc, s);
+  }
+  drawNames(g, sc, s);
   g.globalAlpha = 1;
 }
 
@@ -216,7 +223,7 @@ function drawNames(g: Ctx, sc: Scene, s: Shot): void {
   const { map: m, place: pl, looks } = sc;
   const taken: Rect[] = [];
   const middle = (i: number): [number, number] => onScreen(s, m.cells[m.combs[i].cells[0]]);
-  const over = 1 - Math.max(0, Math.min(1, (s.view.k / s.home.k - 1.4) / 0.6));
+  const { plates: over, folders } = layersAt(s.view.k, s.home.k);
   if (over > 0) {
     m.projects.forEach((p, i) => {
       if (!p.cells) return;
@@ -225,7 +232,8 @@ function drawNames(g: Ctx, sc: Scene, s: Shot): void {
       taken.push(drawPlate(g, p.name, looks[i].stamp, looks[i].shallow, x, y - 12, s.w));
     });
   }
-  g.globalAlpha = 1;
+  if (folders <= 0) return;
+  g.globalAlpha = folders;
   for (const i of sc.biggest) {
     const b = pl.combs[i];
     const room = (b.x1 - b.x0) * s.view.k;
@@ -251,8 +259,16 @@ export function drawSelected(g: Ctx, sc: Scene, s: Shot): void {
 }
 
 /** Hovered tiles: lifted (0..1; `plain` = only their border, for the heat map), honey sloshing while `calm` > 0. The names stay above them, on the text layer. */
-export function drawHover(g: Ctx, sc: Scene, s: Shot, heat: Map<HexCell, number>, section: Path2D | null, calm: number, still: boolean, now: number, plain = false): void {
-  if (section) strokeWorld(g, s, section, '#fff4cf', 2);
+export function drawHover(g: Ctx, sc: Scene, s: Shot, heat: Map<HexCell, number>, section: Path2D | null, calm: number, still: boolean, now: number, plain = false, hover: HexCell | null = null): void {
+  if (section && hover) {
+    // Far out a folder has no border of its own: the pointer lights its whole project.
+    const inner = layersAt(s.view.k, s.home.k).borders;
+    g.globalAlpha = inner;
+    if (inner > 0) strokeWorld(g, s, section, '#fff4cf', 2);
+    g.globalAlpha = 1 - inner;
+    if (inner < 1) strokeWorld(g, s, sc.outlines[hover.project], '#fff4cf', 2);
+    g.globalAlpha = 1;
+  }
   const rs = HEX_SIZE * s.view.k;
   for (const [c, lift] of heat) {
     const [x, y] = onScreen(s, c);

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import type { TreeNode } from '../app/types';
 import type { HexCell } from './honeycomb-layout';
 import { HoneycombMap } from './HoneycombMap';
+import type { WorkingBee } from './status-list';
 
 interface Props {
   root: TreeNode | null;
@@ -11,9 +12,11 @@ interface Props {
   covered: boolean; // another view lies over the map
   selectedRel: string | null;
   onOpen: (cell: HexCell) => void;
+  onBees: (list: WorkingBee[]) => void;
+  seek: { rel: string } | null;
 }
 
-export function Stage({ root, projectId, heat, covered, selectedRel, onOpen }: Props) {
+export function Stage({ root, projectId, heat, covered, selectedRel, onOpen, onBees, seek }: Props) {
   const [links, setLinks] = useState<Array<[string, string]>>([]);
   useEffect(() => {
     if (!projectId) return;
@@ -30,7 +33,7 @@ export function Stage({ root, projectId, heat, covered, selectedRel, onOpen }: P
 
   return (
     <section className="stage" aria-label="Honeycomb map" inert={covered}>
-      <HoneycombMap root={root} projectId={projectId} heatOn={heat} links={links} selectedRel={selectedRel} onOpen={onOpen} />
+      <HoneycombMap root={root} projectId={projectId} heatOn={heat} links={links} selectedRel={selectedRel} onOpen={onOpen} onBees={onBees} seek={seek} />
     </section>
   );
 }

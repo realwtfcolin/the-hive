@@ -17,6 +17,11 @@
 .panel-group > ul > li:hover, .panel-group > ul > li.is-picked { background: var(--bg-hover); }
 .panel-group input { flex: none; width: 16px; height: 16px; margin: 0; color-scheme: dark; accent-color: var(--amber); cursor: pointer; }
 .panel-group input:disabled { cursor: default; }
+.panel-group-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
+.panel-group-head label { display: inline-flex; align-items: center; gap: var(--s2); padding: 4px 0; color: var(--text); font-weight: 500; cursor: pointer; }
+.pick-bar { position: sticky; bottom: -12px; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s2) var(--s3); margin-top: var(--s4); padding: 10px 12px; border: var(--bw) solid var(--line-strong); border-radius: var(--r-md); background: var(--bg-2); }
+.pick-bar span { margin-right: auto; }
+.pick-bar b { color: var(--text); }
 .panel-open { flex: 1; min-width: 0; display: grid; gap: 1px; padding: 4px; border: 0; border-radius: 6px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .panel-open b, .cost-name b { font-weight: 550; }
 .panel-open > *, .cost-name > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -40,7 +45,8 @@
 .confirm::backdrop { background: rgba(0, 0, 0, 0.6); }
 .confirm h2 { margin: 0; font-size: var(--fs-lg); color: var(--text); }
 .confirm p b { color: var(--text); }
-.confirm pre { margin: 0; max-height: 40vh; overflow: auto; padding: var(--s3); border: var(--bw) solid var(--line); border-radius: var(--r-md); background: var(--bg); color: var(--text); font-family: var(--font-mono); font-size: var(--fs-xs); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.confirm-lines { display: grid; gap: var(--s2); max-height: 46vh; overflow: auto; }
+.confirm pre { margin: 0; padding: var(--s3); border: var(--bw) solid var(--line); border-radius: var(--r-md); background: var(--bg); color: var(--text); font-family: var(--font-mono); font-size: var(--fs-xs); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .confirm-row { display: flex; justify-content: flex-end; gap: var(--s2); margin-top: var(--s4); }
 
 .bee-card { position: absolute; z-index: 1; padding: 11px 14px 12px; border: var(--bw) solid #8a6420; border-radius: 12px; background: #120c05; color: #f3ead2; font-size: var(--fs-sm); pointer-events: none; }
@@ -50,6 +56,7 @@
 .bee-card dt { color: #b9ab88; }
 .bee-card dd { margin: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .bee-held { position: absolute; z-index: 1; width: 52px; height: 52px; margin: -26px 0 0 -26px; border: var(--bw-strong) solid #fff6d2; border-radius: 50%; outline: 1.5px solid #2a1200; pointer-events: none; }
+.bee-held.is-queen { width: 88px; height: 88px; margin: -44px 0 0 -44px; }
 .bee-buttons button { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 1140px) {
   .panel-view { --head: 102px; }

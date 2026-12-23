@@ -3,6 +3,7 @@ import { AppData } from './core/appdata';
 import { startDashboardBridge } from './dashboard-bridge';
 import { startHealthMonitor } from './health-monitor';
 import { registerIpc } from './ipc';
+import { registerRestart } from './restart';
 import { runSmoke } from './smoke';
 import { createMainWindow, installNetworkBlock } from './window';
 import { loadWindowState, trackWindowState } from './window-state';
@@ -24,6 +25,7 @@ app.whenReady().then(async () => {
   if (!gotLock) return;
   await appData.ensure();
   installNetworkBlock();
+  registerRestart();
   const bridge = process.env.THE_HIVE_SMOKE !== '1' ? startDashboardBridge(appData) : null;
   const health = bridge ? startHealthMonitor((h) => bridge.setHealth(h)) : null;
   registerIpc(appData, () => {

@@ -58,6 +58,25 @@ export class Swarm {
     return { all: here.length, agents: here.filter((b) => b.agent).length, ids: here.map((b) => b.id).sort() };
   }
 
+  /** What each bee at work is doing, for the "Status now" panel. */
+  working(): Array<{ id: string; agent: AgentWork | null; side: string | null }> {
+    return [...this.bees.values()].filter((b) => !b.leaving).map((b) => ({ id: b.id, agent: b.agent, side: b.side?.rel ?? null }));
+  }
+
+  /** The tiles that are being worked on. A bee that goes round its project is at none. */
+  places(map: HoneyMap, now: number): HexCell[] {
+    return [...this.bees.values()].filter((b) => !b.leaving).flatMap((b) => {
+      const rel = b.side && b.side.until > now ? b.side.rel : b.agent?.file && now - b.agent.at < AT_FILE_MS ? b.agent.file : null;
+      return (rel !== null && tileOf(map, rel)) || [];
+    });
+  }
+
+  /** Where the bees are: at the places they work on, else where they go round. */
+  area(map: HoneyMap, now: number): HexCell[] {
+    const places = this.places(map, now);
+    return places.length ? places : [...this.bees.values()].flatMap((b) => (!b.leaving && b.roam && tileOf(map, b.roam.rel)) || []);
+  }
+
   /** Pictures a second the bees need now. */
   pace(): number {
     if (this.held) return this.bees.size > 1 ? 30 : 10;

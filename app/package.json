@@ -1,7 +1,7 @@
 {
   "name": "the-hive",
   "productName": "The Hive",
-  "version": "1.5.2",
+  "version": "1.6.2",
   "private": true,
   "description": "The Hive: read-only visualizer for Claude's memory folders",
   "main": "dist/main/index.js",
@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit",
     "build:main": "node scripts/build-main.mjs",
     "build:ui": "vite build",
-    "build": "npm run typecheck && npm run build:main && npm run build:ui && npm run contrast",
+    "build": "npm run typecheck && npm run build:main && npm run build:ui && npm run contrast && node scripts/build-stamp.mjs",
     "contrast": "node scripts/contrast.mjs",
     "start": "electron .",
     "smoke": "node scripts/smoke.mjs",

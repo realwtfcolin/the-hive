@@ -4,7 +4,7 @@ tags: [file-and-folder-visualizer, history]
 updated: 2026-12-20
 ---
 
-Part of [[File and Folder Visualizer]]
+Part of [[The Hive]]
 
 # History Index (File and Folder Visualizer)
 
@@ -18,3 +18,5 @@ This folder stores history that Claude can look back at. Nothing here is a to-do
 - When a version is tagged or a big decision is made, add a dated entry to [[Project Timeline]].
 - Do not edit old history notes except to fix mistakes; add new notes instead.
 - [[Tweaks Rounds Archive 2026-12-21]]: finished rounds moved out of TWEAKS.md by queue-archive.mjs.
+- [[Tweaks Rounds Archive 2026-12-22]]: finished rounds moved out of TWEAKS.md by queue-archive.mjs.
+- [[Tweaks Done Archive 2026-12-23]]: 9 older Done items from TWEAKS.md.

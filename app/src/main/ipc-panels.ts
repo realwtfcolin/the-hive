@@ -3,7 +3,7 @@ import { ipcMain } from 'electron';
 import { contextCost, type CostItem } from './core/context-cost';
 import { listProblems, type Problem } from './core/problems';
 import * as ro from './core/ro-fs';
-import { MOST, safeName, taskLine } from './core/task-line';
+import { MOST, MOST_AT_ONCE, safeName, taskLines } from './core/task-line';
 import { queueTask, readQueued, tasksFile } from './core/task-queue';
 import type { ProjectRoot } from './core/tree-list';
 import { VaultDocs } from './core/vault-docs';
@@ -16,7 +16,7 @@ export function registerPanels(projectOf: (id: unknown) => ProjectRoot): void {
   };
   // The window only names problems by key; what is written is always built here, from the files as they are.
   const picked = async (root: string, keys: unknown): Promise<Problem[]> => {
-    const want = new Set((Array.isArray(keys) ? keys : []).slice(0, MOST + 1).map(String));
+    const want = new Set((Array.isArray(keys) ? keys : []).slice(0, MOST_AT_ONCE + 1).map(String));
     const found = (await problems(root)).filter((p) => want.has(p.key));
     if (found.length !== want.size) throw new Error('A problem you picked is no longer there. The list was refreshed.');
     return found;
@@ -30,17 +30,17 @@ export function registerPanels(projectOf: (id: unknown) => ProjectRoot): void {
   });
   ipcMain.handle('problems:plan', async (_e, id: unknown, keys: unknown) => {
     try {
-      return { ok: true, line: taskLine(await picked(projectOf(id).rootPath, keys)) };
+      return { ok: true, lines: taskLines(await picked(projectOf(id).rootPath, keys)) };
     } catch (e) {
       return say(e);
     }
   });
-  ipcMain.handle('problems:queue', async (_e, id: unknown, keys: unknown, line: unknown) => {
+  ipcMain.handle('problems:queue', async (_e, id: unknown, keys: unknown, lines: unknown) => {
     try {
       const p = projectOf(id);
       if (process.env.THE_HIVE_SMOKE === '1') return { ok: false, error: 'Checks never write to the vault.' };
       if (p.kind !== 'vault') return { ok: false, error: 'Only the vault has a queue.' };
-      return queueTask(p.rootPath, await picked(p.rootPath, keys), String(line));
+      return queueTask(p.rootPath, await picked(p.rootPath, keys), (Array.isArray(lines) ? lines : []).map(String));
     } catch (e) {
       return say(e);
     }

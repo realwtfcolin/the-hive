@@ -12,6 +12,8 @@ export function installNetworkBlock(): void {
   });
 }
 
+const BAR = 50; // height of the window buttons, the same as the top bar in shell.css
+
 /** Opens full screen; F11 switches it, F5 and Ctrl+R refresh the data in place (never reload the window), as in the Network Dashboard. */
 function attachFullscreen(win: BrowserWindow, maximizeAfter: boolean): void {
   const toggle = (): boolean => {
@@ -52,6 +54,11 @@ export function createMainWindow(saved: WindowState | null = null): BrowserWindo
     title: `The Hive ${VERSION_LABEL}`,
     show: false,
     autoHideMenuBar: true,
+    // No Windows title bar: the app's own top bar is the drag area and the window buttons sit in it, in the app's colours, as in the
+    // Network Dashboard. The edges still resize the window.
+    titleBarStyle: 'hidden',
+    titleBarOverlay: { color: '#0e1117', symbolColor: '#e6e9ef', height: BAR },
+    accentColor: '#8a6420', // the thin border that Windows draws around the window
     webPreferences: {
       preload: path.join(__dirname, '..', 'preload', 'index.js'),
       contextIsolation: true,

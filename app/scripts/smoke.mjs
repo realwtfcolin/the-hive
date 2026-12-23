@@ -25,7 +25,7 @@ const child = spawn(electronPath, ['.'], {
 let out = '';
 child.stdout.on('data', (d) => (out += d));
 child.stderr.on('data', (d) => (out += d));
-const timer = setTimeout(() => { child.kill(); }, 150000); // the whole-vault map takes a while to scan
+const timer = setTimeout(() => { child.kill(); }, 180000); // the whole-vault map takes a while to scan
 
 child.on('exit', (code) => {
   clearTimeout(timer);
@@ -51,6 +51,13 @@ child.on('exit', (code) => {
     'map drawn (combs and files)': m.before?.combs > 0 && m.before?.files > 0,
     'legend lists the projects': Array.isArray(m.legend) && ['The Hive', 'Claude', 'Everything else'].every((n) => m.legend.includes(n)),
     'a bee for every agent at work': m.bees?.startsWith('3 ') || Number.parseInt(m.bees, 10) > 3,
+    'status now: a card per bee, visitor last': m.v16?.cards?.length >= 4 && m.v16.cards.every((c) => /^(Forager|Guard|House) bee/.test(c)) && m.v16.cards.at(-1).includes('Changed'),
+    'the queen builds a new cell and finishes it': m.v16?.building === 1 && m.v16.built === 0,
+    'the preview keeps most of the column': m.v16?.share > 0 && m.v16.share <= 0.41,
+    'the queen is there and says who she is': m.v16?.queen?.startsWith('Queen bee') && m.v16.queen.includes('The Assistant') && m.v16.queen.includes('Watching'),
+    'snap to action: off at first, then fits every bee': m.v16?.offFirst === true && m.v16.snapped.following === true && m.v16.snapped.saved === 'on' && m.v16.snapped.inView === true,
+    'the wheel switches snap off': m.v16?.byHand.following === false && m.v16.byHand.saved === 'off' && m.v16.byHand.pressed === 'false',
+    'a card moves the map to its file': m.v16?.went > 4,
     'hover lights the whole section': !!m.hovered && m.hovered.hoverComb === m.probe?.comb && m.hovered.lit === m.probe?.combSize,
     // (after the zoom the pointer rests over another section, which may light up too; 'left' checks the selection alone)
     'click selected + zoomed the section': !!m.after && m.after.scale > m.before.scale && m.after.zoomedComb === m.probe?.comb && m.after.lit >= m.probe?.combSize,
@@ -63,11 +70,14 @@ child.on('exit', (code) => {
     'zoom out stops just past the edges': m.v14?.far < m.v14?.home && m.v14?.far > m.v14?.home * 0.75,
     'fit button brings the whole hive back': Math.abs(m.v14?.fitted / m.v14?.home - 1) < 0.02,
     'heat map shows with its scale': !!m.v14?.legend?.includes('last 7 days'),
-    'a focused bee shows its card': /^(Session|Subagent)/.test(m.v15?.card ?? '') && m.v15.card.includes('Working'),
+    'a focused bee shows its card': /^(Forager|Guard|House) bee\s+Kind\s+(Session|Subagent)/.test(m.v15?.card ?? '') && m.v15.card.includes('Working'),
     'context view adds up and previews': m.v15?.cost?.includes('tokens in every session') && m.v15?.read > 0,
     'both podiums stand, More lists the rest': m.v15?.places?.length === 2 && m.v15.places.every(([p, q]) => p === 3 && q === 7) && m.v15.more?.[0] > 0 && m.v15.more[1] === true && m.v15.shut === true,
     'problems view lists the notes': !!m.v15?.problems?.startsWith('Problems'),
+    'select all picks the whole section': !m.v15?.all?.free || m.v15.all.free === m.v15.all.on,
+    'windowed: own title bar with room for the window buttons': r.v151?.off.bar === true && r.v151.off.room >= 138,
     'checks cannot write to the vault': m.v15?.refused === true,
+    'no restart button without a newer build': r.v151?.restart === false,
     'opens full screen, Escape keeps it': r.full === true && r.v151?.escaped === true,
     'refresh button and F5 update in place': r.v151?.busy === 'true' && r.v151.byButton === 'Updated just now' && r.v151.cleared === '' && r.v151.byKey === 'Updated just now' && r.v151.same === true,
     'F11 and the button switch full screen': r.v151?.off.full === false && r.v151.off.button === 'Full screen' && r.v151.on.full === true && r.v151.on.button === 'Exit full screen',

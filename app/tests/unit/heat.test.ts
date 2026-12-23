@@ -4,7 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { AppData } from '../../src/main/core/appdata';
 import { HeatLog } from '../../src/main/heat';
-import { FILE_TOP, heatColour, heatOf, spreadHeat } from '../../src/renderer/honey/heat';
+import { COLD, FILE_TOP, heatColour, heatOf, inkOn, spreadHeat, STOPS } from '../../src/renderer/honey/heat';
 import { clampView, fitView, zoomRange } from '../../src/renderer/honey/limits';
 import { buildHoneycomb } from '../../src/renderer/panes/honeycomb-layout';
 import { markedRows } from '../../src/renderer/panes/recent';
@@ -38,7 +38,7 @@ describe('heat counts (V1.4.0)', () => {
     expect(fs.readdirSync(root).sort()).toEqual(['new.md', 'old.md']); // nothing written in the watched folder
   });
 
-  it('adds files up per folder, gives deleted ones to their folder, and goes from yellow to red', () => {
+  it('adds files up per folder, gives deleted ones to their folder, and goes from magenta to nearly white', () => {
     const file = (name: string) => ({ name, kind: 'file' as const });
     const m = buildHoneycomb({ name: 'v', kind: 'folder', children: [{ name: 'a', kind: 'folder', children: [file('x'), file('y')] }, file('z')] });
     const h = spreadHeat(m, [['a/x', 3], ['a/gone', 2]]);
@@ -48,7 +48,10 @@ describe('heat counts (V1.4.0)', () => {
     expect([scale[0], scale[3], scale[4]]).toEqual([0, 1, 1]);
     expect(scale[1]).toBeGreaterThan(0);
     expect(scale[2]).toBeGreaterThan(scale[1]);
-    expect([heatColour(0), heatColour(1)]).toEqual(['rgb(255,228,92)', 'rgb(242,58,34)']);
+    expect([heatColour(0), heatColour(1)]).toEqual(['rgb(184,26,166)', 'rgb(255,246,191)']);
+    const css = fs.readFileSync(path.resolve(__dirname, '../../src/renderer/design/tokens.css'), 'utf8');
+    expect([css.match(/--heat-cold: (#\w+)/)![1], ...[...css.matchAll(/--heat-\d: (#\w+)/g)].map((m) => m[1])]).toEqual([COLD, ...STOPS]); // what the contrast check reads
+    expect([inkOn([60, 63, 174]), inkOn([184, 26, 166]), inkOn([255, 225, 77])]).toEqual(['#ffffff', '#ffffff', '#140b00']);
   });
 
   it('marks a changed file in the tree, or the closed folder it is in', () => {

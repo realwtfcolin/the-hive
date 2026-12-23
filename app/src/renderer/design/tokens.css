@@ -36,6 +36,15 @@
   --hex-deep: #ffcb5c;
   --hex-label: #140b00;
 
+  /* Heat map, a thermal camera: cold = no changes, then 1 change up to the most. Mirrors honey/heat.ts. */
+  --heat-cold: #3c3fae;
+  --heat-1: #b81aa6;
+  --heat-2: #ef3b5d;
+  --heat-3: #ff9320;
+  --heat-4: #ffe14d;
+  --heat-5: #fff6bf;
+  --heat-ink: #ffffff;
+
   /* Type */
   --font-ui: 'Inter Hive', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
   --font-mono: 'Cascadia Mono', 'Cascadia Code', Consolas, ui-monospace, monospace;

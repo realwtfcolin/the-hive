@@ -1,11 +1,11 @@
-// THE ONLY WRITE THE HIVE MAKES TO THE WATCHED VAULT (Colin, 2026-12-22): one line under `## New` in Claude/notes/Tasks.md, after
-// an explicit click and a confirm that showed that line. Nothing runs because of it here. The guard test allows this file by
+// THE ONLY WRITE THE HIVE MAKES TO THE WATCHED VAULT (Colin, 2026-12-22): lines under `## New` in Claude/notes/Tasks.md, after
+// an explicit click and a confirm that showed those lines. All of them go in with one write, or none. Nothing runs because of it here. The guard test allows this file by
 // name and checks that it writes nothing else. Same guarded rewrite as the dashboard's safewrite.js: read, build, check that
 // nobody saved meanwhile, write a temporary file next to the note, put it in place in one step.
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { Problem } from './problems';
-import { queuedKeys, taskLine, withTask } from './task-line';
+import { queuedKeys, taskLines, withTasks } from './task-line';
 
 const TASKS = ['Claude', 'notes', 'Tasks.md'];
 const TRIES = 4;
@@ -31,10 +31,10 @@ export interface Queued {
   error?: string;
 }
 
-/** `shown` is the line Colin confirmed: anything else is refused. `between` is for the test: another program saving meanwhile. */
-export function queueTask(vault: string, problems: Problem[], shown: string, between: () => void = () => undefined): Queued {
-  const line = taskLine(problems);
-  if (line !== shown) return { ok: false, error: 'The problems changed since you looked. Please check the new line.' };
+/** `shown` are the lines Colin confirmed: anything else is refused. `between` is for the test: another program saving meanwhile. */
+export function queueTask(vault: string, problems: Problem[], shown: string[], between: () => void = () => undefined): Queued {
+  const lines = taskLines(problems);
+  if (lines.length !== shown.length || lines.some((l, i) => l !== shown[i])) return { ok: false, error: 'The problems changed since you looked. Please check the new lines.' };
   const file = tasksFile(vault);
   if (!file) return { ok: false, error: 'Claude/notes/Tasks.md was not found.' };
   let error = 'The queue note kept changing. Nothing was written, please try again.';
@@ -48,7 +48,7 @@ export function queueTask(vault: string, problems: Problem[], shown: string, bet
     }
     const open = queuedKeys(note);
     if (problems.some((p) => open.has(p.key))) return { ok: false, error: 'Already in the queue. Nothing was written.' };
-    const next = withTask(note, line);
+    const next = withTasks(note, lines);
     if (!next) return { ok: false, error: 'The queue note has no single "## New" section. Nothing was written.' };
     between();
     const tmp = `${file}.tmp-${process.pid}`;

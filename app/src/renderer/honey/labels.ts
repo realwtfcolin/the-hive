@@ -58,14 +58,21 @@ function wrap(g: Ctx, cell: HexCell): Lines {
   return lines;
 }
 
-export function drawLabel(g: Ctx, cell: HexCell, x: number, y: number, r: number): void {
+export function drawLabel(g: Ctx, cell: HexCell, x: number, y: number, r: number, ink?: string): void {
   const { text, fit } = wrap(g, cell);
   const size = Math.min(19, r * 0.24) * fit;
   g.font = `${isFolder(cell) ? 700 : 600} ${size}px ${FAMILY}`;
-  g.fillStyle = INK;
+  g.fillStyle = ink ?? INK;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   const y0 = y + (isFolder(cell) ? 0 : r * -0.03) - ((text.length - 1) / 2) * size * 1.12;
+  if (ink) {
+    // On the heat map a tile can have any colour: the edge keeps the name readable on all of them.
+    g.lineWidth = size * 0.2;
+    g.lineJoin = 'round';
+    g.strokeStyle = ink === INK ? 'rgba(255,240,200,.55)' : 'rgba(10,6,40,.8)';
+    text.forEach((t, i) => g.strokeText(t, x, y0 + i * size * 1.12));
+  }
   text.forEach((t, i) => g.fillText(t, x, y0 + i * size * 1.12));
 }
 
