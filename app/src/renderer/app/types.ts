@@ -132,6 +132,10 @@ export interface DuplicatePair {
   kind: 'exact' | 'near';
 }
 
+export interface DeleteTarget { rel: string; dir: boolean; files: number; folders: number; bytes: number }
+export interface DeleteOutcome { rel: string; ok: boolean; error?: string }
+export interface DeletePlan { ok: boolean; token?: string; items?: DeleteTarget[]; refused?: DeleteOutcome[]; error?: string }
+
 declare global {
   interface Window {
     hive: {
@@ -144,6 +148,9 @@ declare global {
       problems: (projectId: string) => Promise<{ items: ProblemItem[]; most: number; canQueue: boolean }>;
       planFix: (projectId: string, keys: string[]) => Promise<{ ok: boolean; lines?: string[]; error?: string }>;
       queueFix: (projectId: string, keys: string[], lines: string[]) => Promise<{ ok: boolean; error?: string }>;
+      suggestions: (projectId: string) => Promise<{ items: import('../panes/suggest-state').SuggestItem[]; canQueue: boolean }>;
+      planSuggestion: (projectId: string, key: string) => Promise<{ ok: boolean; lines?: string[]; error?: string }>;
+      queueSuggestion: (projectId: string, key: string, lines: string[]) => Promise<{ ok: boolean; error?: string }>;
       cost: (projectId: string) => Promise<CostReport>;
       readCost: (id: string) => Promise<{ text: string; truncated: boolean }>;
       buildSearch: (projectId: string) => Promise<{ files: number; orphans: number; ms: number }>;
@@ -161,6 +168,8 @@ declare global {
       openDashboard: () => Promise<{ ok: boolean; error?: string }>;
       onRefreshKey: (cb: () => void) => () => void;
       openFile: (projectId: string, rel: string, mode: 'open' | 'reveal') => Promise<string>;
+      planDelete: (projectId: string, rel: string | null) => Promise<DeletePlan>; // null = everything inside _to_delete
+      runDelete: (token: string) => Promise<{ ok: boolean; results?: DeleteOutcome[]; error?: string }>;
     };
   }
 }

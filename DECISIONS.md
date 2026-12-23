@@ -63,6 +63,12 @@ Interview summary, written after rounds 1-4 (Q1-40, R3-1 to R3-10, R4-1 to R4-8)
 - **MCP server:** `app/dist/mcp/server.js` answers Claude's questions about the vault (search, links, recent changes, problems, context cost) over stdio, read-only and without the window. Secrets are taken out before the text is searched, sensitive files are known by path only, and paths outside the vault are refused; the context cost gives only names and sizes of files in `~/.claude`. Colin registers it, the app never does. Reason: fewer tokens spent on looking things up (Colin, 2026-12-22).
 - **One exception to read-only:** queuing fixes from the Problems view adds one line per task (up to 10 problems each, since V1.5.3 several tasks in one write) under New in `Claude/notes/Tasks.md` for the Debugger, after a confirm that shows every line. Only `app/src/main/core/task-queue.ts` may do this, and the guard test names it. It starts nothing. Reason: one-click fixes (Colin, 2026-12-22).
 
+## V1.7.0
+- **A second use of the one writer:** "Send to dashboard" on a queen's suggestion adds one line under New in `Claude/notes/Tasks.md` through `task-queue.ts`, after a confirm that shows it: fixes for the Debugger, tidy-ups as a General task (`[lane general]`) for the Vault Librarian, with the same atomic write and no-duplicate keys. It only queues. Suggestions come from fixed rules; only paths, item numbers and counts go into the words. "Later" and "Dismiss" are kept in the app's own localStorage. Reason: Colin asked for suggestions from her (2026-12-23).
+
+## V1.7.1
+- **The one delete (exception to view-only):** what lies strictly inside the vault-root `_to_delete/` can be sent to the Windows Recycle Bin, never deleted permanently. Only `app/src/main/core/trash-delete.ts` does it (the guard test names it); `_to_delete` itself, same-named folders elsewhere, links and junctions are refused, checked again at the moment of acting. It needs a confirm in the window (Cancel is the default) and a real click or key press that the main process sees itself; scripts, agents and the MCP server cannot trigger it. The log is `deleted-log.md` in The Hive's app data, not `Claude/Deleted Log.md`, which would need a new vault write path. Reason: Colin wants to remove what Claude is not able to delete (2026-12-23).
+
 ## Known tensions to watch
 - "More beautiful than Obsidian/Notion" is subjective: handled by the traits list and one early look review.
 - Rich animation plus a 5,000-node graph: needs WebGL and a performance budget.

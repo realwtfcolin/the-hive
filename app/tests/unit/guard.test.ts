@@ -7,8 +7,10 @@ const SRC = path.resolve(__dirname, '../../src');
 const ALLOWED = new Set(['appdata.ts']);
 // The single exception (Colin, 2026-12-22): one line in the queue note of the vault. By full path, and checked line by line below.
 const QUEUE = path.join(SRC, 'main', 'core', 'task-queue.ts');
+// The one delete (Colin, 2026-12-23): into the Recycle Bin, only from inside _to_delete. Also checked line by line below.
+const TRASH = path.join(SRC, 'main', 'core', 'trash-delete.ts');
 const WRITE_CALL =
-  /\b(writeFile|writeFileSync|appendFile|appendFileSync|unlink|unlinkSync|rename|renameSync|rmdir|rmdirSync|rm|rmSync|mkdir|mkdirSync|copyFile|copyFileSync|createWriteStream|chmod|chmodSync|truncate|truncateSync|symlink|utimes)\s*\(/;
+  /\b(writeFile|writeFileSync|appendFile|appendFileSync|unlink|unlinkSync|rename|renameSync|rmdir|rmdirSync|rm|rmSync|cp|cpSync|mkdir|mkdirSync|copyFile|copyFileSync|createWriteStream|chmod|chmodSync|truncate|truncateSync|symlink|utimes)\s*\(|\b(trashItem|moveItemToTrash)\b/;
 const OPEN_WRITE = /\bopen(Sync)?\s*\([^)]*['"](w|a|r\+|wx|ax)['"]/;
 
 function walk(dir: string, out: string[] = []): string[] {
@@ -23,7 +25,7 @@ function walk(dir: string, out: string[] = []): string[] {
 export function findViolations(files: string[]): string[] {
   const bad: string[] = [];
   for (const f of files) {
-    if (ALLOWED.has(path.basename(f)) || f === QUEUE) continue;
+    if (ALLOWED.has(path.basename(f)) || f === QUEUE || f === TRASH) continue;
     fs.readFileSync(f, 'utf8').split(/\r?\n/).forEach((line, i) => {
       if (line.trim().startsWith('//')) return;
       if (WRITE_CALL.test(line) || OPEN_WRITE.test(line)) bad.push(`${f}:${i + 1}: ${line.trim()}`);
@@ -45,6 +47,18 @@ describe('read-only guard', () => {
     expect(code).toContain('const file = tasksFile(vault);');
     const users = walk(SRC).filter((f) => f !== QUEUE && /queueTask\s*\(/.test(fs.readFileSync(f, 'utf8'))).map((f) => path.basename(f));
     expect(users).toEqual(['ipc-panels.ts']);
+    const suggesting = walk(SRC).filter((f) => f !== QUEUE && /window\.hive\.queueSuggestion|queueSuggestion\(vaultOf/.test(fs.readFileSync(f, 'utf8'))).map((f) => path.basename(f));
+    expect(suggesting.sort()).toEqual(['QueenSuggests.tsx', 'ipc-suggest.ts']);
+  });
+
+  it('lets trash-delete.ts only send to the Recycle Bin, and only the confirm in the window reaches it', () => {
+    const lines = fs.readFileSync(TRASH, 'utf8').split(/\r?\n/).map((l) => l.trim());
+    const calls = lines.filter((l) => !l.startsWith('//') && (WRITE_CALL.test(l) || OPEN_WRITE.test(l)));
+    expect(calls).toEqual(["export type Bin = Pick<Shell, 'trashItem'>;", 'await bin.trashItem(abs);']);
+    const using = (re: RegExp): string[] => walk(SRC).filter((f) => f !== TRASH && re.test(fs.readFileSync(f, 'utf8'))).map((f) => path.basename(f)).sort();
+    expect(using(/deleteFromTrash/)).toEqual(['ipc-delete.ts']);
+    expect(using(/\brunDelete\s*\(/)).toEqual(['TrashDelete.tsx']);
+    expect(using(/['"]trash:run['"]/)).toEqual(['index.ts', 'ipc-delete.ts']);
   });
 
   it('would catch a planted writeFile (detector self-test)', () => {

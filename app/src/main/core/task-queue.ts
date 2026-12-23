@@ -5,7 +5,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { Problem } from './problems';
-import { queuedKeys, taskLines, withTasks } from './task-line';
+import { queuedKeys, suggestionLine, taskLines, withTasks } from './task-line';
 
 const TASKS = ['Claude', 'notes', 'Tasks.md'];
 const TRIES = 4;
@@ -33,8 +33,16 @@ export interface Queued {
 
 /** `shown` are the lines Colin confirmed: anything else is refused. `between` is for the test: another program saving meanwhile. */
 export function queueTask(vault: string, problems: Problem[], shown: string[], between: () => void = () => undefined): Queued {
-  const lines = taskLines(problems);
-  if (lines.length !== shown.length || lines.some((l, i) => l !== shown[i])) return { ok: false, error: 'The problems changed since you looked. Please check the new lines.' };
+  return queueLines(vault, taskLines(problems), problems.map((p) => p.key), shown, between);
+}
+
+/** The queen's suggestion, confirmed the same way and written by the same code. */
+export function queueSuggestion(vault: string, suggestion: Parameters<typeof suggestionLine>[0], shown: string[], between: () => void = () => undefined): Queued {
+  return queueLines(vault, [suggestionLine(suggestion)], suggestion.keys, shown, between);
+}
+
+function queueLines(vault: string, lines: string[], keys: string[], shown: string[], between: () => void): Queued {
+  if (lines.length !== shown.length || lines.some((l, i) => l !== shown[i])) return { ok: false, error: 'This changed since you looked. Please check the new lines.' };
   const file = tasksFile(vault);
   if (!file) return { ok: false, error: 'Claude/notes/Tasks.md was not found.' };
   let error = 'The queue note kept changing. Nothing was written, please try again.';
@@ -47,7 +55,7 @@ export function queueTask(vault: string, problems: Problem[], shown: string[], b
       return { ok: false, error: 'The queue note could not be read as text. Nothing was written.' };
     }
     const open = queuedKeys(note);
-    if (problems.some((p) => open.has(p.key))) return { ok: false, error: 'Already in the queue. Nothing was written.' };
+    if (keys.some((k) => open.has(k)))return { ok: false, error: 'Already in the queue. Nothing was written.' };
     const next = withTasks(note, lines);
     if (!next) return { ok: false, error: 'The queue note has no single "## New" section. Nothing was written.' };
     between();

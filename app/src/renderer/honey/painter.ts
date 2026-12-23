@@ -2,7 +2,9 @@
 // the map, the tiles, and the names. What moves is drawn between them: a falling drop, the borders of changed files, single
 // tiles that light up and fade, the hovered tile and the bees. Nothing runs while the map is still, and nothing runs while the window is hidden.
 import type { AgentWork, ChangeItem } from '../app/types';
-import { cellXY, type Box, type HexCell } from '../panes/honeycomb-layout';
+import { cellXY, pixelToAxial, type Box, type HexCell, type HoneyMap } from '../panes/honeycomb-layout';
+import { Carries } from './carry';
+import { drawCarries, type CellLook } from './carry-art';
 import { Activity } from './activity';
 import { drawBackground } from './background';
 import { drawBees, drawQueen, Drifters } from './bee-art';
@@ -14,13 +16,15 @@ import { drawSites } from './build-art';
 import { drawMarks } from './cell-marks';
 import { CloseUp } from './close-up';
 import { drawCurtain, drawDrop } from './drips';
+import type { Rect } from './labels';
+import { drawBubble, moodOf, Talker } from './queen-talk';
 import { inkFor, spreadHeat, toThermal, type Heat } from './heat';
 import { clampView, fitView, zoomRange } from './limits';
 import { Queen, QUEEN_ID } from './queen';
 import { drawRings } from './rings';
 import { drawHover, drawSelected, drawText, drawTiles, sectionOutline, whereIs, type Morph, type Scene, type Shot, type View } from './scene';
-import { Follower } from './snap';
-import { Swarm } from './swarm';
+import { fitPlaces, Follower, queenView } from './snap';
+import { Swarm, tileOf } from './swarm';
 import { Twinkles } from './twinkle';
 
 const ZOOM_MS = 700;
@@ -58,9 +62,15 @@ export class Painter {
   private readonly swarm = new Swarm();
   private readonly queen = new Queen();
   private readonly builds = new Builds();
-  private built = ''; // the cells being built, as last painted
+  private built = ''; // the cells being built or carried, as last painted
+  private readonly carries = new Carries<CellLook>();
   private readonly follower = new Follower();
   private following = false;
+  private onQueen = false; // snap to action is on the idle queen
+  private camMoving = false;
+  private forceIdle = false; // ui-smoke
+  private readonly talker = new Talker();
+  private labels: Rect[] = [];
   private readonly closeUp = new CloseUp();
   private fresh = { rels: [] as string[], until: 0 }; // new cells with reduced motion: there at once
   private readonly sounds = beeSounds();
@@ -129,13 +139,41 @@ export class Painter {
   /** A file was written, added, renamed or deleted: show it. */
   noteChange(item: ChangeItem): void {
     this.swarm.noteChange(item, Date.now());
-    if (this.canBuild()) this.builds.note(item, performance.now());
+    if (this.canBuild()) {
+      this.builds.note(item, performance.now());
+      if (item.kind === 'renamed' && item.from && (item.source === 'live' || item.source === 'rescan')) this.carries.note(item.from, item.path, performance.now());
+    }
     if (this.activity.note(item, performance.now())) this.wake();
   }
 
   /** Hidden: a new cell is simply there. With reduced motion too, but it is still noted for the close-up. */
   private canBuild(): boolean {
     return document.visibilityState === 'visible';
+  }
+
+  /** Starts the moves whose old and new places are both known. */
+  private carry(scene: Scene): void {
+    const map: HoneyMap = scene.map;
+    const started = this.carries.plan(performance.now(), (rel) => {
+      const c = tileOf(map, rel);
+      if (!c || !c.rel) return null;
+      const [x, y] = cellXY(c);
+      return { x, y, exact: c.rel === rel, look: { art: scene.tiles.get(c)!.art, stamp: scene.looks[c.project].stamp } };
+    }, reducedMotion());
+    if (started) this.follower.reset();
+  }
+
+  /** For the ui-smoke: carry an existing cell's twin from the place of `from` to `to`. Nothing is moved on disk. */
+  demoCarry(from: string, to: string): void {
+    const s = this.scene;
+    const i = s?.map.byRel.get(from);
+    if (!s || i == null || !this.canBuild()) return;
+    const c = s.map.cells[i];
+    const [x, y] = cellXY(c);
+    this.carries.lost(`~demo/${from}`, { x, y, look: { art: s.tiles.get(c)!.art, stamp: s.looks[c.project].stamp } }, performance.now());
+    this.carries.note(`~demo/${from}`, to, performance.now());
+    this.carry(s);
+    this.repaint();
   }
 
   /** Cells of these paths that are new on the map. */
@@ -205,18 +243,28 @@ export class Painter {
     this.following = on;
     this.follower.reset();
     this.closeUp.cancel();
+    this.onQueen = this.camMoving = false;
     this.wake();
   }
   get follows(): boolean {
     return this.following;
   }
-  private follow(now: number): void {
+  private follow(now: number, dt: number): void {
+    this.camMoving = false;
     if (!this.following || !this.scene || !this.bounds || this.growAt !== 0) return;
     const { map } = this.scene;
     const rels = now < this.fresh.until ? this.fresh.rels : this.builds.rels;
     const built = rels.flatMap((rel) => map.cells[map.byRel.get(rel) ?? -1] ?? []);
-    const others = (): HexCell[] => [...this.swarm.places(map, Date.now()), ...this.activity.spots(map, now).map((s) => s.cell).filter((c) => !this.closeUp.seen(c.rel, now))];
+    const moving = this.carries.ends().map((p) => { const [q, r] = pixelToAxial(p.x, p.y); return { q, r } as HexCell; }); // both ends of a move
+    const others = (): HexCell[] => [...moving, ...this.swarm.places(map, Date.now()),...this.activity.spots(map, now).map((s) => s.cell).filter((c) => !this.closeUp.seen(c.rel, now))];
     let to = this.closeUp.step(now, { built, others, view: this.view, bounds: this.bounds, w: this.w, h: this.h });
+    if (this.forceIdle || (!this.closeUp.active && !this.builds.count && !others().length && !this.swarm.area(map, Date.now()).length)) return this.watchQueen(dt);
+    if (this.onQueen) {
+      this.onQueen = false;
+      this.follower.reset();
+      const roam = this.swarm.area(map, Date.now());
+      if (!to && !others().length && roam.length) to = fitPlaces(roam, this.bounds, this.w, this.h);
+    }
     if (to) this.follower.reset(); // after the close-up, or for it: the next look starts over
     else if (!this.closeUp.active) to = this.follower.next(others(), this.bounds, this.w, this.h, now);
     if (!to) return;
@@ -224,12 +272,64 @@ export class Painter {
     this.zoomTo(to, true);
   }
 
+  private watchQueen(dt: number): void {
+    this.follower.reset();
+    const next = queenView(this.queen, this.view, this.bounds!, this.w, this.h, dt, reducedMotion());
+    if (!this.onQueen) {
+      this.onQueen = true;
+      this.onFollow(next ?? this.view);
+    }
+    if (!next) return;
+    this.tween = null;
+    this.view = this.inside(next);
+    this.dirty = this.camMoving = true;
+  }
+
+  /** For the ui-smoke: the queen and the camera act as if nothing were worked on. */
+  demoIdle(on: boolean): void {
+    this.forceIdle = on;
+    this.wake();
+  }
+
+  /** V1.7.0: where her suggestion bubble lies, so that her short messages keep off it. */
+  covered: Rect | null = null;
+
+  /** Where she is, whether bees work, and a place for a w x h bubble beside her that is clear of the labels (null = none). */
+  perch(w: number, h: number): { queen: [number, number] | null; busy: boolean; spot: [number, number] | null } {
+    const x = (this.queen.x - this.view.x) * this.view.k + this.w / 2;
+    const y = (this.queen.y - this.view.y) * this.view.k + this.h / 2;
+    const seen = !!this.scene && x > 0 && y > 0 && x < this.w && y < this.h;
+    const busy = !this.forceIdle && (this.builds.count > 0 || [...this.swarm.bees.values()].some((b) => b.busy && !b.leaving));
+    if (!seen || !w || !h) return { queen: seen ? [x, y] : null, busy, spot: null };
+    const places: Array<[number, number]> = [[x + 34, y - h - 14], [x - 34 - w, y - h - 14], [x + 34, y + 18], [x - 34 - w, y + 18], [x - w / 2, y - h - 34], [x - w / 2, y + 40]];
+    const spot = places.find(([px, py]) => px >= 4 && py >= 56 && px + w <= this.w - 4 && py + h <= this.h - 4 && !this.labels.some((a) => px < a[0] + a[2] && a[0] < px + w && py < a[1] + a[3] && a[1] < py + h));
+    return { queen: [x, y], busy, spot: spot ?? null };
+  }
+
+  /** Her speech bubble, beside her and clear of the group names and the work. */
+  private say(g: CanvasRenderingContext2D, now: number, marks: Array<{ cell: HexCell }>, still: boolean): void {
+    const q = this.queen;
+    const on = document.documentElement.dataset.queenMessages !== 'false' && this.awake();
+    const at = (x: number, y: number): [number, number] => [(x - this.view.x) * this.view.k + this.w / 2, (y - this.view.y) * this.view.k + this.h / 2];
+    const [x, y] = at(q.x, q.y);
+    if (!on || !(x > 0 && y > 0 && x < this.w && y < this.h)) return;
+    const box = (p: [number, number], r: number): Rect => [p[0] - r, p[1] - r, r * 2, r * 2];
+    const r = Math.max(10, 10 * this.view.k);
+    const { map } = this.scene!;
+    const work = [...marks.map((m) => m.cell), ...this.builds.rels.flatMap((rel) => map.cells[map.byRel.get(rel) ?? -1] ?? [])];
+    const avoid = [...this.labels, ...(this.covered ? [this.covered] : []),...work.map((c) => box(at(...cellXY(c)), r)), ...[...this.swarm.bees.values()].map((b) => box(at(b.x, b.y), 22))];
+    const said = this.talker.step(now, moodOf(q));
+    if (said && !drawBubble(g, said.text, x, y, this.w, this.h, avoid, still ? 1 : Math.min(1, (now - said.since) / 250))) this.talker.unsaid(now);
+  }
+
   /** What the map is doing, for the ui-smoke. */
-  state(): { building: number; queen:{ sx: number; sy: number; watching: boolean }; following: boolean; glowing: string[]; ringing: boolean; moving: boolean; twinkling: number; bees: Array<{ id: string; x: number; y: number; busy: boolean; landed: boolean; leaving: boolean; sx: number; sy: number }> } {
+  state(): { carrying: number; building: number;sites: string[]; queen:{ sx: number; sy: number; watching: boolean; laying: boolean }; following: boolean; glowing: string[]; ringing: boolean; moving: boolean; twinkling: number; bees: Array<{ id: string; x: number; y: number; busy: boolean; landed: boolean; leaving: boolean; sx: number; sy: number }> } {
     const now = performance.now();
     return {
+      carrying: this.carries.count,
       building: this.builds.count,
-      queen: { sx: (this.queen.x - this.view.x) * this.view.k + this.w / 2, sy: (this.queen.y - this.view.y) * this.view.k + this.h / 2, watching: this.queen.watching },
+      sites: this.builds.rels,
+      queen: { sx: (this.queen.x - this.view.x) * this.view.k + this.w / 2, sy: (this.queen.y - this.view.y) * this.view.k + this.h / 2, watching: this.queen.watching, laying: this.queen.laying },
       following: this.following,
       glowing: this.scene ? this.activity.spots(this.scene.map, now).map((p) => (p.gone ? `deleted in ${p.cell.rel}` : p.cell.rel)) : [],
       ringing: this.activity.active && !reducedMotion(),
@@ -241,10 +341,18 @@ export class Painter {
 
   setScene(s: Scene): void {
     const old = this.scene;
+    if (old && this.canBuild()) {
+      for (const c of old.map.cells) {
+        if (s.map.byRel.has(c.rel)) continue;
+        const [x, y] = whereIs(c, this.morph);
+        this.carries.lost(c.rel, { x, y, look: { art: old.tiles.get(c)!.art, stamp: old.looks[c.project].stamp } }, performance.now());
+      }
+      this.carry(s);
+    }
     if (old && this.growAt === 0 && !reducedMotion()) {
       // Every tile travels from where it is now to its new place; new ones grow in, removed ones fade out.
       const from = new Map(old.map.cells.map((c) => [c.rel, whereIs(c, this.morph)] as const));
-      const gone = old.map.cells.filter((c) => !s.map.byRel.has(c.rel)).map((cell) => ({ cell, at: from.get(cell.rel)!, look: old.looks[cell.project] }));
+      const gone = old.map.cells.filter((c) => !s.map.byRel.has(c.rel) && !this.carries.takes(c.rel)).map((cell) => ({ cell, at: from.get(cell.rel)!, look: old.looks[cell.project] }));
       const moved = s.map.cells.filter((c) => {
         const [a, b] = [from.get(c.rel), whereIs(c, null)];
         return !!a && Math.hypot(a[0] - b[0], a[1] - b[1]) > 1;
@@ -341,7 +449,7 @@ export class Painter {
     const dt = Math.min(50, now - this.last);
     this.last = now;
     if (!dropping) this.dropAt = 0;
-    this.follow(now);
+    this.follow(now, dt);
     this.stepView(now);
 
     const focused = this.picked >= 0 || this.project >= 0;
@@ -386,11 +494,13 @@ export class Painter {
       this.fresh = { rels: this.builds.rels, until: now + 3_000 };
       this.builds.clear();
     }
-    const building = this.builds.rels.join('\n');
+    this.carries.step(now);
+    const unfinished = [...this.builds.rels, ...this.carries.hidden(now)];
+    const building = unfinished.join('\n');
     if (building !== this.built) [this.built, this.dirty] = [building, true];
 
     const shot: Shot = {
-      building: new Set(this.builds.rels),
+      building: new Set(unfinished),
       view: this.view, w: this.w, h: this.h, dpr: this.dpr, home: this.home, ...this.shown, focus: this.focus, selected: this.selected, grow, morph: this.morph,
     };
     if (this.dirty) {
@@ -401,7 +511,7 @@ export class Painter {
       drawCurtain(back, w, this.dpr);
       const [tiles, text] = [this.begin(this.tiles), this.begin(this.text)];
       drawTiles(tiles, this.scene, shot);
-      drawText(text, this.scene, shot, this.warm ? inkFor(this.scene, this.warm) : undefined);
+      this.labels = drawText(text, this.scene, shot, this.warm ? inkFor(this.scene, this.warm) : undefined);
       if (this.warm) toThermal(back, tiles, text, this.spare, this.scene, shot, this.warm);
     }
     const twinkling = !still && grow === Infinity && this.awake() && !this.warm; // a tile that lights up would look like heat
@@ -415,7 +525,7 @@ export class Painter {
     if (grow === Infinity) {
       this.swarm.step(map, this.view, this.w, this.h, clock, pass, still);
       const job = this.builds.step(now, this.queen, this.view.k);
-      this.queen.step(map, this.swarm.area(map, clock), this.view, this.w, this.h, clock, pass, still, this.swarm.held === QUEEN_ID, job);
+      this.queen.step(map, this.forceIdle ? [] : this.swarm.area(map, clock), this.view, this.w, this.h, clock, pass, still, this.swarm.held === QUEEN_ID, job);
     }
     this.beesAt = now;
     this.begin(this.el);
@@ -434,6 +544,8 @@ export class Painter {
     drawBees(g, this.swarm, this.view, this.w, this.h, this.dpr, now, still);
     drawQueen(g, this.queen, this.view, this.w, this.h, this.dpr, now, still);
     layer(this.text);
+    drawCarries(g, shot, this.carries, now);
+    if (grow === Infinity) this.say(g, now, marks, still);
     this.el.dataset.scale = this.view.k.toFixed(5);
 
     const [lo, hi] = this.bounds ? zoomRange(this.bounds, this.w, this.h) : [0, Infinity];
@@ -447,7 +559,7 @@ export class Painter {
       this.onBees({ ...this.swarm.count(), list });
     }
     const pace = still ? 0 : this.swarm.pace();
-    if (pace === 30 || this.builds.count || (this.queen.gliding && this.awake()) || this.tween || this.focus !== goal || this.growAt > 0 || this.morph || lifting || dropping || ringing || (this.hover && calm > 0 && !still)) this.wake();
-    else if (this.swarm.bees.size || pace || this.activity.active || (this.awake() && !still)) this.quiet = window.setTimeout(() => this.wake(), still ? 1_000 : this.drifters.flying ? 50 : QUIET_MS);
+    if (pace === 30 || this.builds.count || this.carries.count ||(this.queen.gliding && this.awake()) || this.tween || this.camMoving || this.focus !== goal || this.growAt > 0 || this.morph || lifting || dropping || ringing || (this.hover && calm > 0 && !still)) this.wake();
+    else if (this.swarm.bees.size || pace || this.activity.active || (this.awake() && (!still || document.documentElement.dataset.queenMessages !== 'false'))) this.quiet = window.setTimeout(() => this.wake(), still ? 1_000 : this.drifters.flying ? 50 : QUIET_MS);
   };
 }

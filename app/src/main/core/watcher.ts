@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import type { FSWatcher } from 'node:fs';
 import type { AppData } from './appdata';
 import { diffLines, type DiffResult } from './diff';
+import { pairMoves } from './moves';
 import * as rofs from './ro-fs';
 import { hashOf, loadBaseline, saveBaseline, type Baseline, type FileRecord, type SnapshotStore } from './snapshots';
 
@@ -75,6 +76,8 @@ async function walk(root: string, dirAbs: string, out: Map<string, { size: numbe
 export class FolderWatcher {
   private known: Baseline = {};
   private pending = new Set<string>();
+  private lost: Array<{ rel: string; rec: FileRecord; at: number }> = []; // just gone: may still turn up elsewhere
+  private readonly moveMs = 5_000;
   private moved = false;
   private timer: NodeJS.Timeout | null = null;
   private rescanTimer: NodeJS.Timeout | null = null;
@@ -251,16 +254,20 @@ export class FolderWatcher {
     const events: ChangeEvent[] = [];
     const now = Date.now();
     const remaining = [...created];
-    // Rename = a deleted file and a created file with the same content in one batch.
-    for (const d of deleted.slice()) {
-      const i = remaining.findIndex((c) => c.rec.hash === d.rec.hash);
-      if (i < 0) continue;
-      const c = remaining.splice(i, 1)[0];
-      deleted.splice(deleted.indexOf(d), 1);
+    // Move or rename = a file that went and a new one with the same content, in this batch or a few seconds before.
+    const back = new Set(created.map((c) => c.rel)); // back at its old path: saved anew, not moved
+    this.lost = this.lost.filter((l) => now - l.at <= this.moveMs && !back.has(l.rel));
+    const here = new Set(deleted.map((d) => d.rel));
+    for (const [d, c] of pairMoves([...deleted, ...this.lost.filter((l) => !here.has(l.rel))], created, MAX_HASH_BYTES)) {
+      remaining.splice(remaining.indexOf(c), 1);
+      const i = deleted.indexOf(d);
+      if (i >= 0) deleted.splice(i, 1);
+      this.lost = this.lost.filter((l) => l.rel !== d.rel);
       delete this.known[d.rel];
       this.known[c.rel] = c.rec;
       events.push({ kind: 'renamed', path: c.rel, from: d.rel, hash: c.rec.hash, size: c.rec.size, time: now, source, diffAvailable: false });
     }
+    if (!silent) this.lost.push(...deleted.map((d) => ({ ...d, at: now })));
     // R4 fix: the snapshot files of a burst are written 32 at a time (the index is saved once, see SnapshotStore.flush), not one after another.
     for (let i = 0; i < remaining.length; i += 32) await Promise.all(remaining.slice(i, i + 32).map(async (c) => { if (c.text !== null) await this.o.store.put(c.text); }));
     for (const c of remaining) {

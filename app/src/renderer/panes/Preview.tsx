@@ -10,6 +10,7 @@ import { fillForRel, lookForRel } from '../honey/looks';
 import { artFor } from '../honey/tile-art';
 import { play } from '../sound/sound';
 import { TileIcon } from './TileIcon';
+import { DeleteButton, inTrash, isTrashRoot } from './TrashDelete';
 import type { Row } from './tree-model';
 
 const fmtSize = (n: number): string => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`);
@@ -151,6 +152,9 @@ export function Preview({ row, project }: { row: Row | null; project: ProjectRoo
             </button>
           )}
         </div>
+      )}
+      {(inTrash(shown) || isTrashRoot(shown)) && (
+        <div className="preview-actions"><DeleteButton rel={shown} /></div>
       )}
       {note && <div className="preview-note" role="status">{note}</div>}
 

@@ -64,3 +64,10 @@ One line per finished run: date | version | result | role | model | effort | min
 - 2026-12-23 00:01 | V1.6.2 R2 | WARN | Builder | sonnet | medium | 9 | $2.95 | 21 | Finished 1 round(s). CURRENT ROUND is now: none.
 - 2026-12-23 00:38 | V1.6.3 R3 | WARN | Builder | sonnet | medium | 13 | $3.39 | 4 | Finished. 2 rounds or steps failed and went to the Debugger (2 items parked); nothing is run again on its own. Run until done done: the definition of done is me
 - 2026-12-23 00:52 | V1.6.5 R4 | WARN | Builder | sonnet | medium | 1 | $0.33 | 2 | Finished with 1 item parked; the Debugger has it. CURRENT ROUND is none: nothing to build.
+- 2026-12-23 01:33 | V1.6.6 | OK | Colin | n/a | n/a | 0 | n/a | 0 | Blocker Allowed Bash(npm --prefix app run build) and re-queued V1.6.6: A permission is needed in V1.6.6
+- 2026-12-23 01:33 | V1.6.6 R5 | WARN | Builder | sonnet | medium | 3 | $0.71 | 22 | Finished 1 round(s). CURRENT ROUND is now: none.
+- 2026-12-23 01:38 | V1.6.7 R5 | WARN | Builder | sonnet | medium | 3 | $0.60 | 22 | Finished. 1 round or step failed and went to the Debugger (1 item parked); nothing is run again on its own. CURRENT ROUND is none: nothing to build.
+- 2026-12-23 01:41 | V1.7.0 R1 | WARN | Builder | sonnet | medium | 6 | $1.52 | 41 | Finished. 1 round or step failed and went to the Debugger (4 items parked); nothing is run again on its own. CURRENT ROUND is none: nothing to build.
+- 2026-12-23 01:48 | V1.7.0 R1 | OK | Builder | sonnet | medium | 2 | $0.61 | 0 | Finished 1 round(s). CURRENT ROUND is now: V1.7.1.
+- 2026-12-23 01:51 | V1.7.1 R2 | WARN | Builder | sonnet | medium | 6 | $1.06 | 35 | Finished 1 round(s). CURRENT ROUND is now: V1.7.2.
+- 2026-12-23 01:58 | V1.7.2 R2 | OK | Builder | sonnet | medium | 4 | $1.17 | 35 | Finished 1 round(s). CURRENT ROUND is now: V1.8.0.

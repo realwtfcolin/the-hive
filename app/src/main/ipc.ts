@@ -1,6 +1,8 @@
 import { app, ipcMain, shell } from 'electron';
 import { AgentWatch } from './agents';
 import { ChangeHub } from './changes';
+import { registerDelete } from './ipc-delete';
+import { registerSuggestions } from './ipc-suggest';
 import { HeatLog } from './heat';
 import { registerPanels } from './ipc-panels';
 import { SearchService } from './search-service';
@@ -40,6 +42,8 @@ export function registerIpc(appData: AppData, onChange: () => void = () => undef
   };
   const rootOf = (projectId: unknown): string => projectOf(projectId).rootPath;
   registerPanels(projectOf);
+  registerSuggestions(projectOf);
+  registerDelete(appData, projectOf);
   // Changes (R9): the hub watches one project at a time and pushes events to the window that asked.
   let target: Electron.WebContents | null = null;
   let heat: { root: string; log: HeatLog } | null = null; // changes per file, for the heat map

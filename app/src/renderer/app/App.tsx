@@ -12,6 +12,7 @@ import { Stage } from '../panes/Stage';
 import { StatusNow } from '../panes/StatusNow';
 import type { WorkingBee } from '../panes/status-list';
 import { Toolbar } from '../panes/Toolbar';
+import { DeleteButton, TrashConfirm } from '../panes/TrashDelete';
 import { Tree } from '../panes/Tree';
 import type { HexCell } from '../panes/honeycomb-layout';
 import type { Row } from '../panes/tree-model';
@@ -142,6 +143,9 @@ export function App() {
     setSeek({ rel });
   }, []);
   const project = projects.find((p) => p.id === current) ?? null;
+  const onDeleted = useCallback((rels: string[]) => {
+    setSelected((s) => (s && rels.some((r) => s.key === r || s.key.startsWith(`${r}/`)) ? null : s));
+  }, []);
 
   return (
     <SensitiveProvider>
@@ -175,12 +179,14 @@ export function App() {
           {view === 'problems' && <ProblemsView projectId={current} onOpen={openRel} />}
           <Stage covered={panel} heat={view === 'heat'} root={result?.root ?? null} projectId={current} selectedRel={selected?.key ?? null} onOpen={onOpenHex} onBees={setBees} seek={seek} />
         </ErrorBoundary>
+        {!panel && selected && <div className="map-delete"><DeleteButton rel={selected.key} /></div>}
       </main>
       <div className="right">
         <ErrorBoundary label="status panel"><StatusNow bees={bees} onGo={onSeek} /></ErrorBoundary>
         <ErrorBoundary label="preview">{view === 'cost' && cost ? <CostPreview item={cost} /> : <Preview row={selected} project={project} />}</ErrorBoundary>
       </div>
-      {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
+      <TrashConfirm project={project} onDeleted={onDeleted} />
+      {settingsOpen &&<SettingsDialog onClose={() => setSettingsOpen(false)} />}
       {searching && <SearchPalette projectId={current} onOpen={openRel} onClose={() => setSearching(false)} />}
     </div>
     </SensitiveProvider>

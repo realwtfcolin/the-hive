@@ -1,9 +1,10 @@
 // The still picture of the map in two layers: the tiles (with outlines and hanging drips) and, above everything, the text.
 // Between them the painter draws what moves: the borders of changed files, the ambient light and the hovered tile.
-import { cellXY, depthFill, edgeBetween, HEX_SIZE, type HexCell, type HoneyMap } from '../panes/honeycomb-layout';
+import { cellXY, depthFill, edgeBetween, HEX_SIZE, pixelToAxial, type HexCell, type HoneyMap } from '../panes/honeycomb-layout';
+import { labelSpot, type Spot } from './label-spot';
 import { dripFor, drawDrip, type Drip } from './drips';
 import { layersAt } from './far';
-import { drawFolderTag, drawLabel, drawPlate, type Rect } from './labels';
+import { drawFolderTag, drawLabel, drawPlate, type OnGroup, type Rect } from './labels';
 import type { ProjectLook } from './looks';
 import type { Placement } from './placement';
 import { hexTrace, shade } from './ink';
@@ -25,6 +26,8 @@ export interface Scene {
   borders: Path2D; // between two folders of one project
   joints: Path2D; // where two projects touch
   biggest: number[]; // sections, biggest first
+  folderSpots: Spot[]; // where each section's name goes
+  projectSpots: Array<Spot | null>;
 }
 
 /** Tiles on their way after a change on disk. */
@@ -95,6 +98,8 @@ export function makeScene(map: HoneyMap, place: Placement, looks: ProjectLook[])
   return {
     map, place, looks, tiles, borders, joints,
     outlines: map.projects.map((_, p) => outline(map, map.cells.filter((c) => c.project === p), (c) => c.project === p)),
+    folderSpots: map.combs.map((c) => labelSpot(c.cells.map((i) => map.cells[i]))!),
+    projectSpots: map.projects.map((_, p) => labelSpot(map.cells.filter((c) => c.project === p))),
     biggest: [...map.combs.keys()].sort((a, b) => map.combs[b].cells.length - map.combs[a].cells.length),
   };
 }
@@ -200,8 +205,8 @@ export function drawTiles(g: Ctx, sc: Scene, s: Shot): void {
 }
 
 /** Names and plates, on their own layer: nothing is ever drawn over them. */
-export function drawText(g: Ctx, sc: Scene, s: Shot, ink?: (c: HexCell) => string): void {
-  if (s.grow < Infinity) return;
+export function drawText(g: Ctx, sc: Scene, s: Shot, ink?: (c: HexCell) => string): Rect[] {
+  if (s.grow < Infinity) return [];
   const rs = HEX_SIZE * s.view.k;
   const project = pickedProject(sc, s);
   const { files } = layersAt(s.view.k, s.home.k);
@@ -214,33 +219,42 @@ export function drawText(g: Ctx, sc: Scene, s: Shot, ink?: (c: HexCell) => strin
       drawLabel(g, c, x, y, rs * TILE, ink?.(c));
     }
   }
-  drawNames(g, sc, s);
+  const taken = drawNames(g, sc, s);
   g.globalAlpha = 1;
+  return taken;
 }
 
 /** Zoomed out: a plate per project, and the folder names that still fit next to them. */
-function drawNames(g: Ctx, sc: Scene, s: Shot): void {
+function drawNames(g: Ctx, sc: Scene, s: Shot): Rect[] {
   const { map: m, place: pl, looks } = sc;
   const taken: Rect[] = [];
-  const middle = (i: number): [number, number] => onScreen(s, m.cells[m.combs[i].cells[0]]);
+  /** The middle of a group on screen, and whether a screen point is still on the group. */
+  const middle = (spot: Spot): [number, number, OnGroup] => {
+    const [ax, ay] = onScreen(s, spot.cell);
+    const [wx, wy] = cellXY(spot.cell);
+    const on: OnGroup = (x, y) => spot.keys.has(pixelToAxial(wx + (x - ax) / s.view.k, wy + (y - ay) / s.view.k).join(','));
+    return [ax + spot.dx * s.view.k, ay + spot.dy * s.view.k, on];
+  };
   const { plates: over, folders } = layersAt(s.view.k, s.home.k);
   if (over > 0) {
     m.projects.forEach((p, i) => {
-      if (!p.cells) return;
-      const [x, y] = middle(sc.biggest.find((c) => m.combs[c].project === i)!);
+      const spot = sc.projectSpots[i];
+      if (!p.cells || !spot) return;
+      const [x, y, on] = middle(spot);
       g.globalAlpha = over;
-      taken.push(drawPlate(g, p.name, looks[i].stamp, looks[i].shallow, x, y - 12, s.w));
+      taken.push(drawPlate(g, p.name, looks[i].stamp, looks[i].shallow, x, y, taken, on));
     });
   }
-  if (folders <= 0) return;
+  if (folders <= 0) return taken;
   g.globalAlpha = folders;
   for (const i of sc.biggest) {
     const b = pl.combs[i];
     const room = (b.x1 - b.x0) * s.view.k;
-    const [x, y] = middle(i);
+    const [x, y, on] = middle(sc.folderSpots[i]);
     if (room < NAME_MIN_WIDTH || x < 0 || y < 0 || x > s.w || y > s.h) continue;
-    drawFolderTag(g, m.combs[i].name || 'vault', x, y, room * 0.95, (b.y1 - b.y0) * s.view.k, taken);
+    drawFolderTag(g, m.combs[i].name || 'vault', x, y, room * 0.95, taken, on);
   }
+  return taken;
 }
 
 /** The white ring around the selected file. */

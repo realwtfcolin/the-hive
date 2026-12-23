@@ -10,6 +10,39 @@ Part of [[The Hive]]
 
 What was tested and the real results.
 
+## V1.7.2 A worker bee carries moved files to their new cell, 2026-12-23: PASS
+- `npm --prefix app test` 176/176 (new `moves.test.ts`: move, rename, folder move, same-content copy, delete plus unrelated new file, large files; burst carry plan, flip, reduced motion); `npm --prefix app run build` PASS (CONTRAST OK 49 pairs); `npm --prefix app run smoke` SMOKE OK, run alone. Screenshot `references/ui-smoke/V1.7.2-bee-carrying.png`.
+- The smoke carries a drawn copy of a cell (`window.__hiveMapCarry`); no file is moved.
+- Not tried: a real move or rename while the app runs, a move that arrives split over two watcher batches, the far-zoom trail, the flip and reduced motion on screen; the motion was not watched by a person. Portable exe not rebuilt.
+
+## V1.7.1 Delete inside `_to_delete`, 2026-12-23: PASS
+- `npm --prefix app test` 167/167 (temp fixtures only: outside paths, `_to_delete` itself and junctions refused); `npm --prefix app run build` PASS (CONTRAST OK 49 pairs); `npm --prefix app run smoke` SMOKE OK.
+- The first smoke run failed two focus checks (bee card, F5; lost system focus, as in V1.7.0); `smoke.ts` now takes focus back before both, and the second run passed.
+- After smoke, only the map button was raised off the hint text (CSS); build PASS, not re-screenshotted.
+- Screenshots seen: `references/ui-smoke/V1.7.1-delete-button.png`, `-delete-confirm.png`. Smoke never confirms.
+- Not tried: a real delete into the Recycle Bin by hand (confirm click, mouse and keyboard).
+
+## V1.7.0 verify, 2026-12-23: PASS
+- Run after the Debugger's refocus fix, no code changed: `npm --prefix app test` 160/160; `npm --prefix app run build` PASS (CONTRAST OK 49 pairs); `npm --prefix app run smoke` SMOKE OK, all checks, including "the queen is there and says who she is". The blink (V1.6.5) and new-cell (V1.6.7) checks passed too.
+
+## V1.7.0 The queen makes suggestions, 2026-12-23: FAILED CHECK
+- Built: rules (`core/suggest.ts`, read in the health worker), bubble, marker and list (`panes/QueenSuggests.tsx`), Settings switch, send through `task-queue.ts`.
+- `npm --prefix app test` 160/160; `npm --prefix app run build` PASS (CONTRAST OK 49 pairs).
+- `npm --prefix app run smoke`: one FAIL, "the queen is there and says who she is" (her card was empty after keyboard focus; cause not found, not re-run). All other checks ok, including the new suggestion check and axe.
+- Screenshots seen: `references/ui-smoke/V1.7.0-suggest-bubble.png`, `-suggest-list.png`, `-suggest-confirm.png`.
+- Not tried: a real send to the vault, Later and Dismiss by hand, the bubble folding while real bees work.
+
+## V1.6.7 Queen's crown on her head, 2026-12-23: FAILED CHECK
+- `bee-art.ts`: the queen's head is bigger and further forward, and the crown sits on it, ending behind the eyes. It is part of her sprite, so it turns and moves with her.
+- `npm --prefix app run build` PASS (CONTRAST OK 49 pairs); `npm --prefix app test` 152/152.
+- `npm --prefix app run smoke` SMOKE FAILED: only "the queen builds a new cell and finishes it" (building 6, built 3, wants 1 and 0; the live vault went from 1,488 to 1,492 files during the run, the likely cause). Not re-run.
+- Screenshots `V1.6.7-queen.png`, `-queen-laying.png`: the crown is too small to confirm by eye; no close-up was made.
+
+## V1.6.6 Queen at the core, centred labels, camera on the queen, queen messages, 2026-12-23
+- Verified on a later run: build PASS (CONTRAST OK 49 pairs), `npm --prefix app test` 152/152, `npm --prefix app run smoke` SMOKE OK (also covers V1.6.5's "an edited file blinks in the tree" and the two checks that failed there).
+- Screenshots seen: `V1.6.6-queen-laying.png` (queen with egg at the core), `V1.6.6-labels-far.png` and `-near.png` (labels on their groups; speech bubble clear of labels in the far one).
+- To check by eye: at near zoom the speech bubble keeps clear of group names and worked-on cells, but may cover a tile's file name.
+
 ## V1.6.5 Blinking file rows for files being edited, 2026-12-23
 - Build PASS (CONTRAST OK 49 pairs). `npm --prefix app test`: 148/148 pass.
 - `npm --prefix app run smoke`: SMOKE FAILED on two checks, not re-run: "the queen is there and says who she is" (she said "Building 3 new cells", the live vault gained files during the run) and "snap to action: off at first, then fits every bee" (also failed in V1.6.3). The new check "an edited file blinks in the tree" passed; all others passed.

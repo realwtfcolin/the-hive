@@ -39,6 +39,25 @@ export class Follower {
   }
 }
 
+const QUEEN_RS = 30; // screen radius of a tile (px) while the camera is on the queen: she and the cells around her
+const SLACK = 24; // px she may move before the camera does, so that it does not tremble
+const EASE_MS = 900;
+
+/** The camera on the idle queen: the next view, or null to stay put. `jump` = reduced motion. */
+export function queenView(q: { x: number; y: number }, view: View, bounds: Box, w: number, h: number, dt: number, jump: boolean): View | null {
+  if (Number.isNaN(q.x) || !w || !h) return null;
+  const [lo, hi] = zoomRange(bounds, w, h);
+  const k = Math.max(lo, Math.min(hi, QUEEN_RS / HEX_SIZE));
+  const [dx, dy] = [q.x - view.x, q.y - view.y];
+  const off = Math.hypot(dx, dy) * view.k;
+  const near = Math.abs(Math.log(k / view.k)) < 0.01;
+  if (near && off <= SLACK + 1) return null;
+  if (jump) return { x: q.x, y: q.y, k };
+  const by = 1 - Math.exp(-dt / EASE_MS);
+  const pan = off > SLACK ? by * (near ? (off - SLACK) / off : 1) : 0;
+  return { x: view.x + dx * pan, y: view.y + dy * pan, k: near ? view.k : view.k * Math.exp(Math.log(k / view.k) * by) };
+}
+
 const KEY = 'hive.snap';
 export const savedSnap = (): boolean => {
   try {

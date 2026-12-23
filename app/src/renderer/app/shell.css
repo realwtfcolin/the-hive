@@ -191,6 +191,11 @@
 /* R7 preview */
 .preview-actions { display: flex; flex-wrap: wrap; gap: var(--s2); margin-bottom: var(--s3); }
 .preview-actions .chip:disabled { opacity: 0.45; cursor: not-allowed; }
+.tree-delete { margin-left: auto; padding: 0 var(--s2); border: var(--bw) solid var(--line-strong); border-radius: var(--r-md); color: var(--text-2); font-size: var(--fs-xs); cursor: pointer; }
+.tree-delete:hover { border-color: var(--amber); color: var(--amber); }
+.map-delete { position: absolute; left: 50%; bottom: 56px; transform: translateX(-50%); z-index: 3; }
+.map-delete:empty { display: none; }
+.map-delete .chip { background: var(--bg-1); border-color: var(--line-strong); }
 .preview-note { margin-bottom: var(--s3); padding: var(--s2) var(--s3); border: var(--bw) solid var(--line); border-radius: var(--r-md); font-size: var(--fs-sm); color: var(--text-2); }
 .fm-chips { list-style: none; margin: 0 0 var(--s3); padding: 0; display: flex; flex-wrap: wrap; gap: var(--s1); }
 .fm-chip { display: inline-flex; gap: var(--s1); padding: 2px var(--s2); background: var(--bg-3); border-radius: var(--r-md); font-size: var(--fs-xs); max-width: 100%; }

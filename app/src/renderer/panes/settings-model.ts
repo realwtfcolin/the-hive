@@ -2,16 +2,18 @@
 export interface Settings {
   fontScale: number; // 0.85 .. 1.4
   reduceMotion: boolean;
+  queenMessages: boolean;
+  suggestions: boolean;
 }
 
 const KEY = 'hive.settings';
-export const DEFAULTS: Settings = { fontScale: 1, reduceMotion: false };
+export const DEFAULTS: Settings = { fontScale: 1, reduceMotion: false, queenMessages: true, suggestions: true };
 
 export function loadSettings(): Settings {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>;
     const fs = typeof raw.fontScale === 'number' && raw.fontScale >= 0.85 && raw.fontScale <= 1.4 ? raw.fontScale : 1;
-    return { fontScale: fs, reduceMotion: raw.reduceMotion === true };
+    return { fontScale: fs, reduceMotion: raw.reduceMotion === true, queenMessages: raw.queenMessages !== false, suggestions: raw.suggestions !== false };
   } catch {
     return { ...DEFAULTS };
   }
@@ -23,6 +25,8 @@ export function applySettings(s: Settings): void {
   if (s.reduceMotion) root.style.setProperty('--dur', '0ms');
   else root.style.removeProperty('--dur');
   root.dataset.reduceMotion = s.reduceMotion ? 'true' : 'false';
+  root.dataset.queenMessages = s.queenMessages ? 'true' : 'false';
+  root.dataset.suggestions = s.suggestions ? 'true' : 'false';
 }
 
 export function saveSettings(s: Settings): void {

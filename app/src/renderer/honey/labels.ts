@@ -79,11 +79,26 @@ export function drawLabel(g: Ctx, cell: HexCell, x: number, y: number, r: number
 export type Rect = [number, number, number, number]; // x, y, width, height
 const hits = (a: Rect, b: Rect): boolean => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
 
+/** Is this screen point on the label's own group? */
+export type OnGroup = (x: number, y: number) => boolean;
+
+/** A free place for a label centred on (x, y): there, else moved up or down only as far as needed, on its own group. */
+export function freeRect(x: number, y: number, w: number, h: number, taken: Rect[], on: OnGroup): Rect | null {
+  for (let d = 0; d <= 64; d += 2) {
+    for (const dy of d ? [d, -d] : [0]) {
+      const rect: Rect = [x - w / 2, y + dy - h / 2, w, h];
+      if ((!dy || on(x, y + dy)) && !taken.some((t) => hits(t, rect))) return rect;
+    }
+  }
+  return null;
+}
+
 /** Project name on a dark plate with its stamp. Returns the space it took. */
-export function drawPlate(g: Ctx, name: string, stamp: StampKind, colour: string, x: number, y: number, maxX: number): Rect {
+export function drawPlate(g: Ctx, name: string, stamp: StampKind, colour: string, x: number, y: number, taken: Rect[], on: OnGroup): Rect {
   g.font = `600 13px ${FAMILY}`;
   const w = g.measureText(name).width + 46;
-  const rect: Rect = [Math.max(8, Math.min(maxX - w - 8, x - w / 2)), y - 15, w, 30];
+  const rect: Rect = freeRect(x, y, w, 30, taken, on) ?? [x - w / 2, y - 15, w, 30];
+  const mid = rect[1] + 15;
   g.beginPath();
   g.roundRect(...rect, 9);
   g.fillStyle = PLATE;
@@ -91,33 +106,28 @@ export function drawPlate(g: Ctx, name: string, stamp: StampKind, colour: string
   g.lineWidth = 2;
   g.strokeStyle = colour;
   g.stroke();
-  drawStamp(g, stamp, rect[0] + 18, y, 6.5, colour);
+  drawStamp(g, stamp, rect[0] + 18, mid, 6.5, colour);
   g.fillStyle = '#ffffff';
   g.textAlign = 'left';
   g.textBaseline = 'middle';
-  g.fillText(name, rect[0] + 33, y + 0.5);
+  g.fillText(name, rect[0] + 33, mid + 0.5);
   return rect;
 }
 
-/** Folder name on a small dark tag, at (x, y) or just below or above it if that space is taken; skipped if none is free. */
-export function drawFolderTag(g: Ctx, name: string, x: number, y: number, room: number, tall: number, taken: Rect[]): void {
+/** Folder name on a small dark tag in the middle of its section; skipped if no place on the section is free. */
+export function drawFolderTag(g: Ctx, name: string, x: number, y: number, room: number, taken: Rect[], on: OnGroup): void {
   g.font = `600 11px ${FAMILY}`;
   let label = name;
   while (label.length > 4 && g.measureText(label).width > room) label = `${label.replace(/…$/, '').slice(0, -1)}…`;
-  const w = g.measureText(label).width + 12;
-  for (const dy of [0, 26, -26]) {
-    if (dy && Math.abs(dy) + 9 > tall / 2) continue; // would sit outside its own section
-    const rect: Rect = [x - w / 2, y + dy - 9, w, 18];
-    if (taken.some((t) => hits(t, rect))) continue;
-    taken.push(rect);
-    g.beginPath();
-    g.roundRect(...rect, 5);
-    g.fillStyle = 'rgba(18,12,5,.84)';
-    g.fill();
-    g.fillStyle = '#ffffff';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText(label, x, y + dy + 0.5);
-    return;
-  }
+  const rect = freeRect(x, y, g.measureText(label).width + 12, 18, taken, on);
+  if (!rect) return;
+  taken.push(rect);
+  g.beginPath();
+  g.roundRect(...rect, 5);
+  g.fillStyle = 'rgba(18,12,5,.84)';
+  g.fill();
+  g.fillStyle = '#ffffff';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(label, x, rect[1] + 9.5);
 }

@@ -1,7 +1,8 @@
 // Honeycomb map (R12b, honey-cell look V1.1.0): canvas view of the whole vault as ONE merged honeycomb. Each folder is a
 // section; colour = project, lighter = deeper. This file handles the pointer, the zoom targets and the legend; the drawing
 // is in ../honey (painter, scene, tile-art). The project list sits under the file tree (#legend-slot).
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { QueenSuggests } from './QueenSuggests';
 import { createPortal } from 'react-dom';
 import type { TreeNode } from '../app/types';
 import { Icon } from '../design/icons';
@@ -44,7 +45,9 @@ declare global {
   interface Window {
     __hiveMapProbe?: () => { x: number; y: number; rel: string; comb: number; combSize: number } | null;
     __hiveMapBuild?: (rel: string) => void;
-    __hiveMapState?: () => { glowing: string[]; ringing: boolean; moving: boolean; twinkling: number; bees: unknown[]; queen: { sx: number; sy: number; watching: boolean }; following: boolean; tiles: Record<string, [number, number]> } | null;
+    __hiveMapIdle?: (on: boolean) => void;
+    __hiveMapCarry?: (from: string, to: string) => void;
+    __hiveMapState?: () => { carrying: number;glowing: string[]; ringing: boolean; moving: boolean; twinkling: number; bees: unknown[]; queen: { sx: number; sy: number; watching: boolean; laying: boolean }; following: boolean; tiles: Record<string, [number, number]> } | null;
   }
 }
 
@@ -300,6 +303,20 @@ export function HoneycombMap({ root, projectId, heatOn, links, selectedRel, onOp
     goTo({ x, y, k: Math.max(p.aim.k, READ_RS / HEX_SIZE) });
   }, [seek]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const painterNow = useCallback(() => paint.current, []);
+  /** "Show me" of a suggestion: go to the file (or the folder) it is about. */
+  const showRel = (rel: string): void => {
+    const m = live.current.map;
+    const p = paint.current;
+    const cell = m ? m.cells[m.byRel.get(rel) ?? -1] ?? tileOf(m, rel) : null;
+    if (!p || !cell) return;
+    p.picked = p.project = -1;
+    setLegendSel(-1);
+    const [x, y] = cellXY(cell);
+    goTo({ x, y, k: Math.max(p.aim.k, READ_RS / HEX_SIZE) });
+    live.current.onOpen(cell);
+  };
+
   // Escape clears the selection and zooms out; a probe lets the ui-smoke hover and click a real note hex.
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
@@ -320,6 +337,8 @@ export function HoneycombMap({ root, projectId, heatOn, links, selectedRel, onOp
       return { x: rect.left + sx, y: rect.top + sy, rel: pick.rel, comb: pick.comb, combSize: m.combs[pick.comb].cells.length };
     };
     window.__hiveMapBuild = (rel) => paint.current?.demoBuild(rel);
+    window.__hiveMapIdle = (on) => paint.current?.demoIdle(on);
+    window.__hiveMapCarry = (from, to) => paint.current?.demoCarry(from, to);
     window.__hiveMapState = () => {
       const m = live.current.map;
       return m && paint.current ? { ...paint.current.state(), tiles: Object.fromEntries(m.cells.map((c) => [c.rel, [c.q, c.r]])) } : null;
@@ -329,6 +348,8 @@ export function HoneycombMap({ root, projectId, heatOn, links, selectedRel, onOp
       delete window.__hiveMapProbe;
       delete window.__hiveMapState;
       delete window.__hiveMapBuild;
+      delete window.__hiveMapIdle;
+      delete window.__hiveMapCarry;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -407,6 +428,7 @@ export function HoneycombMap({ root, projectId, heatOn, links, selectedRel, onOp
       <MapKey look={key} heatSince={heatOn && heat ? heat.since : null} />
       <BeeCount bees={bees} />
       <BeeButtons ids={bees.ids} onHold={(id) => paint.current?.holdBee(id)} />
+      <QueenSuggests projectId={projectId} painter={painterNow} onShow={showRel} />
       <BeeCard bee={held} w={paint.current?.w ?? 0} h={paint.current?.h ?? 0} />
       {slot && legend.length > 0 && createPortal(
         <div className={`hex-legend${heatOn ? ' is-cold' : ''}`} role="group" aria-label="Projects (click to zoom to one)">

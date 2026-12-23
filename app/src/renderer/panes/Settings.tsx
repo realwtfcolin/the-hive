@@ -40,9 +40,17 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
           <span>Reduce motion</span>
           <input type="checkbox" checked={s.reduceMotion} onChange={(e) => update({ reduceMotion: e.target.checked })} />
         </label>
+        <label className="settings-row">
+          <span>Queen messages</span>
+          <input type="checkbox" checked={s.queenMessages} onChange={(e) => update({ queenMessages: e.target.checked })} />
+        </label>
+        <label className="settings-row">
+          <span>Queen suggestions</span>
+          <input type="checkbox" checked={s.suggestions} onChange={(e) => update({ suggestions: e.target.checked })} />
+        </label>
         <SoundSettingsRows />
         <p className="local-note">
-          The Hive is local only. It reads your folders and sends nothing over the network. It changes nothing in them, except the task lines in Claude/notes/Tasks.md when you queue fixes and confirm them.
+          The Hive is local only. It reads your folders and sends nothing over the network. It changes nothing in them, except the task lines in Claude/notes/Tasks.md when you queue a fix or one of the queen&apos;s suggestions and confirm it.
         </p>
         <button type="button" className="chip" data-sound="none" onClick={onClose}>Close</button>
       </div>

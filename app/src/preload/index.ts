@@ -18,6 +18,9 @@ contextBridge.exposeInMainWorld('hive', {
   problems: (projectId: string): Promise<unknown> => ipcRenderer.invoke('problems:list', projectId),
   planFix: (projectId: string, keys: string[]): Promise<unknown> => ipcRenderer.invoke('problems:plan', projectId, keys),
   queueFix: (projectId: string, keys: string[], lines: string[]): Promise<unknown> => ipcRenderer.invoke('problems:queue', projectId, keys, lines),
+  suggestions: (projectId: string): Promise<unknown> => ipcRenderer.invoke('suggest:list', projectId),
+  planSuggestion: (projectId: string, key: string): Promise<unknown> => ipcRenderer.invoke('suggest:plan', projectId, key),
+  queueSuggestion: (projectId: string, key: string, lines: string[]): Promise<unknown> => ipcRenderer.invoke('suggest:queue', projectId, key, lines),
   cost: (projectId: string): Promise<unknown> => ipcRenderer.invoke('cost:get', projectId),
   readCost: (id: string): Promise<unknown> => ipcRenderer.invoke('cost:read', id),
   buildSearch: (projectId: string): Promise<unknown> => ipcRenderer.invoke('search:build', projectId),
@@ -57,4 +60,6 @@ contextBridge.exposeInMainWorld('hive', {
   },
   openFile: (projectId: string, rel: string, mode: 'open' | 'reveal'): Promise<string> =>
     ipcRenderer.invoke('preview:open', projectId, rel, mode),
+  planDelete: (projectId: string, rel: string | null): Promise<unknown> => ipcRenderer.invoke('trash:plan', projectId, rel),
+  runDelete: (token: string): Promise<unknown> => ipcRenderer.invoke('trash:run', token),
 });

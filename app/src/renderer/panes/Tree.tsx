@@ -5,6 +5,7 @@ import { Icon } from '../design/icons';
 import { lookForRel } from '../honey/looks';
 import { markedRows, useEditing, useRecent } from './recent';
 import type { WorkingBee } from './status-list';
+import { askDelete, inTrash, isTrashRoot } from './TrashDelete';
 import { expandToDepth, flatten, lookOf, type Row } from './tree-model';
 
 const ROW_H = 26;
@@ -79,6 +80,7 @@ export function Tree({ root, inMemory, selectedKey, bees, onSelect }: Props) {
       },
       Enter: () => r?.expandable && toggle(r.key),
       ' ': () => r?.expandable && toggle(r.key),
+      Delete: () => r && (inTrash(r.key) || isTrashRoot(r.key)) && askDelete(r.key),
     };
     const fn = moves[e.key];
     if (fn) {
@@ -127,6 +129,20 @@ export function Tree({ root, inMemory, selectedKey, bees, onSelect }: Props) {
               </span>
               <span className="tree-name">{r.node.name}</span>
               {look.tag && <span className="tree-tag">{look.tag}</span>}
+              {(inTrash(r.key) || isTrashRoot(r.key)) && (
+                // not a button: a tree row may hold no focusable child. The keyboard uses the Delete key or the preview's button.
+                <span
+                  className="tree-delete"
+                  aria-hidden="true"
+                  title={isTrashRoot(r.key) ? 'Empty _to_delete (Delete key)' : 'Delete (Delete key)'}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    askDelete(r.key);
+                  }}
+                >
+                  {isTrashRoot(r.key) ? 'Empty' : 'Delete'}
+                </span>
+              )}
             </div>
           );
         })}

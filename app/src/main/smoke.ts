@@ -102,6 +102,9 @@ async function statusAndSnap(win: BrowserWindow, js: (code: string) => Promise<a
   await until(js, "!!document.querySelector('.tree-row.is-editing')");
   const blinking = await js("[...document.querySelectorAll('.tree-row.is-editing')].map((e) => e.title)");
   await shot(`${VERSION_LABEL}-tree-blink.png`); // at once: the blink starts lit
+  // A window without system focus gets no focus events, so her card would stay empty: take the focus back first.
+  win.focus();
+  win.webContents.focus();
   await js("[...document.querySelectorAll('.bee-buttons button')].at(-1).focus()");
   await wait(500);
   const queen = await js("document.querySelector('.bee-card')?.innerText ?? ''");
@@ -126,15 +129,55 @@ async function statusAndSnap(win: BrowserWindow, js: (code: string) => Promise<a
   await wait(1500);
   const went = (await state()).scale;
   await shot(`${VERSION_LABEL}-bees-near.png`);
+  await js("window.__hiveMapCarry('Claude/Claude Home.md', 'Claude/Vault Guide.md')"); // drawing only; nothing is moved
+  await wait(1400); // the cell is in the air
+  const carrying = await js('window.__hiveMapState().carrying');
+  await shot(`${VERSION_LABEL}-bee-carrying.png`);
+  await until(js, '!window.__hiveMapState().carrying');
+  const carried = !(await js('window.__hiveMapState().carrying'));
   await js("window.__hiveMapBuild('Claude/Vault Guide.md')"); // as if it were new; nothing is written
   await wait(1700); // she has arrived and is drawing the walls
-  const building = await js('window.__hiveMapState().building');
+  // only the demo cell counts: the live vault can gain files mid-run, and she builds those too
+  const site = "window.__hiveMapState().sites.includes('Claude/Vault Guide.md')";
+  const building = await js(site);
   await shot(`${VERSION_LABEL}-queen-building.png`);
-  await wait(2500);
-  const built = await js('window.__hiveMapState().building');
+  await until(js, `!${site}`);
+  const built = !(await js(site));
   await js("document.querySelector('.map-tools [aria-label=\"Fit the whole hive in view\"]').click()");
   await wait(1200);
-  return { blinking, cards, share, queen,offFirst, snapped, byHand, went, building, built };
+  await shot(`${VERSION_LABEL}-labels-far.png`);
+  await js('window.__hiveMapIdle(true)'); // as if nothing were worked on
+  await js(`document.querySelector('${snap}').click()`);
+  await wait(4500);
+  const laying = await js('window.__hiveMapState().queen.laying');
+  await shot(`${VERSION_LABEL}-queen-laying.png`);
+  await js(`document.querySelector('${snap}').click()`);
+  // V1.7.0: the queen's suggestion, the list of all and the confirm (nothing is written: checks cannot queue).
+  await js('window.__hiveMapIdle(true)');
+  await until(js, "!!document.querySelector('.queen-mark')");
+  await wait(600);
+  const says = await js("(() => { const c = document.querySelector('.queen-says'); return { mark: !!document.querySelector('.queen-mark'), bubble: !!c && !c.classList.contains('is-folded'), text: c?.innerText.slice(0, 200) ?? '' }; })()");
+  await shot(`${VERSION_LABEL}-suggest-bubble.png`);
+  await js("document.querySelector('.queen-mark')?.click()");
+  await wait(300);
+  const suggested = await js("document.querySelectorAll('.says-list li').length");
+  await shot(`${VERSION_LABEL}-suggest-list.png`);
+  await js("document.querySelector('.says-list .chip.is-active')?.click()");
+  await wait(400);
+  const suggestLine = await js("document.querySelector('.confirm-lines')?.innerText ?? ''");
+  await shot(`${VERSION_LABEL}-suggest-confirm.png`);
+  await js("document.querySelector('.confirm-row .chip')?.click()");
+  await wait(200);
+  await js("document.querySelector('.says-list .confirm-row .chip')?.click()");
+  await js('window.__hiveMapIdle(false)');
+  await js("document.querySelector('.map-tools [aria-label=\"Fit the whole hive in view\"]').click()");
+  await wait(1200);
+  await js("document.querySelector('canvas.honeycomb').dispatchEvent(new WheelEvent('wheel', { deltaY: -450, clientX: 700, clientY: 400, bubbles: true, cancelable: true }))");
+  await wait(600);
+  await shot(`${VERSION_LABEL}-labels-near.png`);
+  await js("document.querySelector('.map-tools [aria-label=\"Fit the whole hive in view\"]').click()");
+  await wait(1200);
+  return { carrying, carried, blinking, cards, share, queen,offFirst,snapped, byHand, went, building, built, laying, says, suggested, suggestLine };
 }
 
 /** V1.4.0: turn the wheel far out, use the fit button, open the heat map. */
@@ -159,8 +202,10 @@ async function zoomAndHeat(js: (code: string) => Promise<any>, shot: (name: stri
 }
 
 /** V1.5.0: the card of a bee (by keyboard) and the two views. Never asks for a fix: that would write to the real vault. */
-async function beesAndPanels(js: (code: string) => Promise<any>, shot: (name: string) => Promise<void>): Promise<Record<string, unknown>> { // eslint-disable-line @typescript-eslint/no-explicit-any
+async function beesAndPanels(win: BrowserWindow, js: (code: string) => Promise<any>, shot: (name: string) => Promise<void>): Promise<Record<string, unknown>> { // eslint-disable-line @typescript-eslint/no-explicit-any
   const press = (label: string): Promise<unknown> => js(`[...document.querySelectorAll('.view-toggle button')].find((b) => b.textContent === '${label}').click()`);
+  win.focus(); // without system focus the button gets no focus event and her card stays empty
+  win.webContents.focus();
   await js("document.querySelector('.bee-buttons button')?.focus()");
   await wait(700);
   const card = await js("document.querySelector('.bee-card')?.innerText ?? ''");
@@ -198,6 +243,25 @@ async function beesAndPanels(js: (code: string) => Promise<any>, shot: (name: st
   return { card, cost, places, more, shut, read, problems, all, refused };
 }
 
+/** V1.7.1: the Delete buttons and the confirm. Never confirms (and checks cannot delete). An empty _to_delete shows "Nothing to delete". */
+async function trashDelete(js: (code: string) => Promise<any>, shot: (name: string) => Promise<void>): Promise<Record<string, unknown>> { // eslint-disable-line @typescript-eslint/no-explicit-any
+  if (!(await js("!!document.querySelector('.tree-row[title=\"_to_delete\"]')"))) return { none: true };
+  await js("document.querySelector('.tree-row[title=\"_to_delete\"]').click()"); // selects it (and folds or unfolds it)
+  await wait(300);
+  if (!(await js("!!document.querySelector('.tree-row[title^=\"_to_delete/\"]')"))) await js("document.querySelector('.tree-row[title=\"_to_delete\"]').click()");
+  await wait(600);
+  const buttons = await js("({ tree: document.querySelectorAll('.tree-delete').length, preview: document.querySelector('aside.preview .chip-delete')?.textContent ?? '', map: document.querySelector('.map-delete .chip-delete')?.textContent ?? '' })");
+  await shot(`${VERSION_LABEL}-delete-button.png`);
+  await js("document.querySelector('aside.preview .chip-delete')?.click()");
+  await until(js, "!!document.querySelector('.confirm-delete')");
+  await wait(400);
+  const confirm = await js("({ text: document.querySelector('.confirm-delete')?.innerText.slice(0, 300) ?? '', safe: /^(Cancel|Close)$/.test(document.activeElement?.textContent ?? '') })");
+  await shot(`${VERSION_LABEL}-delete-confirm.png`);
+  await js("document.querySelector('.confirm-delete .confirm-row .chip')?.click()");
+  await wait(200);
+  return { buttons, confirm, shut: await js("!document.querySelector('.confirm-delete')") };
+}
+
 /** V1.5.1: refresh by button and F5 without reloading the window, full screen by F11 and button. */
 async function topBar(win: BrowserWindow, js: (code: string) => Promise<any>, shot: (name: string) => Promise<void>): Promise<Record<string, unknown>> { // eslint-disable-line @typescript-eslint/no-explicit-any
   const key = (keyCode: string): void => {
@@ -216,6 +280,8 @@ async function topBar(win: BrowserWindow, js: (code: string) => Promise<any>, sh
   await shot(`${VERSION_LABEL}-topbar.png`);
   await wait(3500);
   const cleared = await note();
+  win.focus(); // a key sent to a window without system focus is lost
+  win.webContents.focus();
   key('F5');
   await wait(1800);
   const byKey = await note();
@@ -308,7 +374,8 @@ async function drive(win: BrowserWindow, appData: AppData): Promise<void> {
       }
       treeAfterEsc = await js(TREE_ROWS);
     }
-    result.r12 = { v16, v14: await zoomAndHeat(js, shot), v15: await beesAndPanels(js, shot), tabsBar, before, legend, bees, probe, hovered, after, left, preview, out, escVia, treeRows: JSON.parse(treeBefore).length, treeSameAfterClick: treeBefore === treeAfterClick, treeSameAfterEsc: treeBefore === treeAfterEsc };
+    result.r12 = { v16, v14: await zoomAndHeat(js, shot), v15: await beesAndPanels(win, js, shot), tabsBar, before, legend, bees, probe, hovered, after, left, preview, out, escVia, treeRows: JSON.parse(treeBefore).length, treeSameAfterClick: treeBefore === treeAfterClick, treeSameAfterEsc: treeBefore === treeAfterEsc };
+    result.v171 = await trashDelete(js, shot);
     result.v151 = await topBar(win, js, shot);
     result.r11 = await accessibility(win, js);
     result.blocked = blocked.length;

@@ -8,10 +8,13 @@ import { BeeCatcher, type HeldBee } from '../../src/renderer/honey/bee-catch';
 import { zoomRange } from '../../src/renderer/honey/limits';
 import { place } from '../../src/renderer/honey/placement';
 import { ORBIT_MS, Queen, QUEEN_ID } from '../../src/renderer/honey/queen';
-import { fitPlaces, Follower, SNAP_EVERY_MS } from '../../src/renderer/honey/snap';
+import { coreCells, CYCLE_MS, idleAt } from '../../src/renderer/honey/queen-idle';
+import { bubbleSpot, GAP_MS, LINES, SHOWN_MS, Talker } from '../../src/renderer/honey/queen-talk';
+import { labelSpot } from '../../src/renderer/honey/label-spot';
+import { fitPlaces, Follower, queenView, SNAP_EVERY_MS } from '../../src/renderer/honey/snap';
 import { Swarm } from '../../src/renderer/honey/swarm';
 import { beeFacts } from '../../src/renderer/panes/BeeCard';
-import { buildHoneycomb, cellXY, HEX_SIZE } from '../../src/renderer/panes/honeycomb-layout';
+import { buildHoneycomb, cellXY, HEX_SIZE, pixelToAxial, type HexCell } from '../../src/renderer/panes/honeycomb-layout';
 import { midCut, shortTime, statusRows } from '../../src/renderer/panes/status-list';
 
 const T0 = Date.UTC(2026, 0, 1, 12);
@@ -74,19 +77,32 @@ describe('queen bee', () => {
     for (let t = from; t < from + 6000; t += 33) q.step(map, area.map(cell), view, W, H, t, 33, still, false);
   };
 
-  it('hovers off the hive when idle, and beside the bees while they work', () => {
+  it('rests at the core of the hive when idle, and hovers beside the bees while they work', () => {
     const q = new Queen();
     run(q, [], T0);
-    const gap = (): number => Math.min(...map.cells.map((c) => Math.hypot(cellXY(c)[0] - q.x, cellXY(c)[1] - q.y))) * view.k;
-    expect([q.watching, gap() > 10 * view.k]).toEqual([false, true]);
+    const [mx, my] = cellXY(coreCells(map)[0]);
     const [x, y] = screen(q);
     expect(x > 0 && y > 0 && x < W && y < H).toBe(true);
+    expect([q.watching, q.laying, Math.hypot(q.x - mx, q.y - my) < HEX_SIZE * 3]).toEqual([false, true, true]);
     run(q, ['a/x1.md'], T0 + 6000);
     const [cx, cy] = cellXY(cell('a/x1.md'));
     const far = Math.hypot(q.x - cx, q.y - cy) * view.k;
-    expect(q.watching).toBe(true);
+    expect([q.watching, q.laying]).toEqual([true, false]);
     expect(far).toBeGreaterThan(60);
     expect(far).toBeLessThan(140);
+  });
+
+  it('spends well over half of her idle time laying at the core', () => {
+    const [mx, my] = cellXY(coreCells(map)[0]);
+    let [lay, near, all] = [0, 0, 0];
+    for (let t = 0; t < CYCLE_MS * 3; t += 100) {
+      const at = idleAt(map, t);
+      all++;
+      if (at.act === 'lay') lay++;
+      if (Math.hypot(at.x - mx, at.y - my) < HEX_SIZE * 3) near++;
+    }
+    expect(lay / all).toBeGreaterThan(0.55);
+    expect(near / all).toBeGreaterThan(0.85);
   });
 
   it('is simply there with reduced motion', () => {
@@ -110,10 +126,10 @@ describe('queen bee', () => {
     expect(s.count().all).toBe(1);
   });
 
-  it('circles her area, and the hive when nothing works', () => {
-    for (const area of [['a/x1.md'], []]) {
+  it('circles her area while bees work', () => {
+    for (const area of [['a/x1.md']]) {
       const q = new Queen();
-      const cells = area.length ? area.map(cell) : map.cells;
+      const cells = area.map(cell);
       const mid = [0, 1].map((i) => cells.reduce((n, c) => n + cellXY(c)[i], 0) / cells.length);
       const quarters = new Set<string>();
       for (let t = T0; t < T0 + ORBIT_MS * 1.2; t += 33) {
@@ -146,6 +162,60 @@ describe('queen bee', () => {
       expect(moved).toBeGreaterThan(50);
       expect(s.marks(map, T0 + 1000)).toEqual([{ cell: cell('a/x1.md'), writing: act === 'write' }]);
     }
+  });
+});
+
+describe('centred labels, camera on the idle queen, queen messages (V1.6.6)', () => {
+  const group = (at: Array<[number, number]>): HexCell[] => at.map(([q, r]) => ({ ...map.cells[0], q, r }));
+  const spotIn = (cells: HexCell[]) => {
+    const spot = labelSpot(cells)!;
+    const [x, y] = cellXY(spot.cell);
+    const [px, py] = [x + spot.dx, y + spot.dy];
+    return { px, py, on: cells.some((c) => `${c.q},${c.r}` === pixelToAxial(px, py).join(',')) };
+  };
+  const hexagon = group([[0, 0], [1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]]);
+
+  it('puts a group name in the middle of a compact, L-shaped, ring-shaped and split group', () => {
+    const middle = spotIn(hexagon);
+    expect([Math.abs(middle.px) < 0.01, Math.abs(middle.py) < 0.01, middle.on]).toEqual([true, true, true]);
+    const ell = group([[0, 0], [1, 0], [2, 0], [3, 0], [4, 0], [0, 1], [0, 2], [0, 3], [0, 4]]);
+    expect(spotIn(ell).on).toBe(true);
+    const ring = group([[2, 0], [2, -1], [2, -2], [1, -2], [0, -2], [-1, -1], [-2, 0], [-2, 1], [-2, 2], [-1, 2], [0, 2], [1, 1]]);
+    expect(spotIn(ring).on).toBe(true);
+    const split = spotIn([...hexagon, ...group([[20, 0], [21, 0]])]);
+    expect([Math.abs(split.px) < 0.01, Math.abs(split.py) < 0.01, split.on]).toEqual([true, true, true]); // on the larger part
+  });
+
+  it('eases the camera onto the idle queen, then holds still; jumps with reduced motion', () => {
+    const [x, y] = cellXY(cell('a/x1.md'));
+    const q = { x, y };
+    let view = { x: 0, y: 0, k: 1 };
+    expect(queenView(q, view, bounds, W, H, 33, false)!.k).toBeGreaterThan(view.k);
+    for (let i = 0; i < 600; i++) view = queenView(q, view, bounds, W, H, 33, false) ?? view;
+    expect(Math.hypot(view.x - x, view.y - y) * view.k).toBeLessThan(25);
+    expect(queenView(q, view, bounds, W, H, 33, false)).toBeNull();
+    expect(queenView(q, { x: 0, y: 0, k: 1 }, bounds, W, H, 33, true)).toMatchObject(q);
+  });
+
+  it('says a short line now and then, for five seconds, without repeating the last few', () => {
+    const all = Object.values(LINES).flat();
+    expect(new Set(all).size).toBeGreaterThanOrEqual(40);
+    expect(all.every((l) => l.split(' ').length <= 8)).toBe(true);
+    const talker = new Talker(() => 0);
+    const heard: Array<{ text: string; since: number }> = [];
+    for (let now = 0; now < GAP_MS * 12; now += 500) {
+      const said = talker.step(now, 'lay');
+      if (!said) continue;
+      expect(now - said.since).toBeLessThan(SHOWN_MS);
+      if (heard.at(-1) !== said) heard.push(said);
+    }
+    expect(heard.length).toBeGreaterThan(8);
+    for (let i = 1; i < heard.length; i++) {
+      expect(heard[i].since - heard[i - 1].since).toBeGreaterThanOrEqual(GAP_MS);
+      expect(heard.slice(Math.max(0, i - 6), i).map((h) => h.text)).not.toContain(heard[i].text);
+    }
+    expect(bubbleSpot(100, 500, 400, W, H, [[0, 0, W, H]])).toBeNull();
+    expect(bubbleSpot(100, 500, 400, W, H, [])).not.toBeNull();
   });
 });
 
