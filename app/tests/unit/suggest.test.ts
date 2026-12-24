@@ -41,6 +41,16 @@ describe('the queen suggestion rules', () => {
     expect(one({ docs: many }).kind).toBe('idea');
     expect(suggest(input({ docs: [...many, doc('Notes/Index.md', 'x')] }))).toEqual([]);
   });
+  it('lets tweak and task files be long, but not other notes or the handoffs', () => {
+    for (const rel of ['Projects/A/TWEAKS.md', 'Claude/notes/Tasks.md']) {
+      expect(suggest(input({ docs: [doc(rel, 'x\n'.repeat(999))] }))).toEqual([]);
+      expect(suggest(input({ docs: [doc(rel, 'x'.repeat(150_000))] }))).toEqual([]);
+      expect(one({ docs: [doc(rel, 'x\n'.repeat(1_000))] }).rel).toBe(rel);
+      expect(one({ docs: [doc(rel, 'x'.repeat(150_001))] }).rel).toBe(rel);
+    }
+    expect(one({ docs: [doc('Claude/Agents/Handoffs.md', 'x\n'.repeat(130))] }).noticed).toContain('getting full');
+    expect(one({ docs: [doc('n.md', 'x\n'.repeat(600))] }).noticed).toContain('very long');
+  });
   it('puts the most useful first', () => {
     const list = suggest(input({ costs: [{ kind: 'instructions', where: 'CLAUDE.md', every: 4_000, used: 0 }], problems: [{ key: 'aaaaaaaa', kind: 'link', rel: 'a.md' }] }));
     expect(list.map((s) => s.kind)).toEqual(['issue', 'optimization']);

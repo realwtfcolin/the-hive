@@ -85,3 +85,5 @@ One line per finished run: date | version | result | role | model | effort | min
 - 2026-12-23 23:37 | n/a | OK | Colin | n/a | n/a | 0 | n/a | 0 | Blocker Sent to the Debugger: Parked item needs you
 - 2026-12-23 23:46 | V1.9.5 R4 | WARN | Builder | sonnet | medium | 9 | $1.20 | 119 | Finished. 1 round or step failed and went to the Debugger (1 item parked); nothing is run again on its own. CURRENT ROUND is none: nothing to build.
 - 2026-12-23 23:57 | V1.9.5 R4 | WARN | Builder | sonnet | medium | 5 | $0.44 | 0 | Finished 1 round(s). CURRENT ROUND is now: none.
+- 2026-12-24 01:19 | V1.9.6 R5 | WARN | Builder | sonnet | medium | 6 | $0.47 | 117 | Finished. 1 round or step failed and went to the Debugger (1 item parked); nothing is run again on its own. CURRENT ROUND is none: nothing to build.
+- 2026-12-24 01:28 | V1.9.6 R5 | OK | Builder | sonnet | medium | 5 | $0.40 | 0 | Finished 1 round(s). CURRENT ROUND is now: none.

@@ -1,7 +1,7 @@
 {
   "name": "the-hive",
   "productName": "The Hive",
-  "version": "1.9.5",
+  "version": "1.9.6",
   "private": true,
   "description": "The Hive: read-only visualizer for Claude's memory folders",
   "main": "dist/main/index.js",

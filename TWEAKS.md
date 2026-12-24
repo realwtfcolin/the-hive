@@ -226,7 +226,14 @@ Rules: follow [[Token Efficiency Rules]]. Round contents, files and done-criteri
 
 - Moved to Done 2026-12-23: V1.9.5-1.
 
+## V1.9.6: Tasks and tweaks files may be long
+
+**Recommended priority: Low.** Colin, 2026-12-24, chat: the tasks and TWEAKS notes are long, "I don't think those are going to be an issue unless they're really, really, really long, because ... we're always editing those files". No new dependency; do not commit.
+
+- Moved to Done 2026-12-24: V1.9.6-1.
+
 ## Done
+- **V1.9.6-1** (Builder, 2026-12-24). `TWEAKS.md` and `Tasks.md` count as long only above 1,000 lines or 150,000 characters. Tests 250/250, build and smoke PASS; version 1.9.6. See `TEST_LOG.md` V1.9.6.
 - **V1.9.5-1** (Builder, 2026-12-23). Bees are drawn above all map text; the flyers behind the hive are gone. Tests 249/249, build and smoke PASS; version 1.9.5. Open: the suggestion-count button sits above the canvas, so bees pass under it. See `TEST_LOG.md` V1.9.5.
 - **V1.9.3-1** (Builder, 2026-12-23). The queen sits in the middle of a new cell and spins, faster until it is full, then eases out; with reduced motion she sits still there. Tests 248/248, build and smoke PASS. Open: the spin not watched by eye. See `TEST_LOG.md` V1.9.3.
 - **V1.9.2-1** (Builder, 2026-12-23). Honey-coloured code with line numbers in the preview and in Markdown code blocks. Tests 247/247, build and smoke PASS. Open: files over 120,000 characters or 3,000 lines stay plain. See `TEST_LOG.md` V1.9.2.

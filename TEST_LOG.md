@@ -10,6 +10,12 @@ Part of [[The Hive]]
 
 What was tested and the real results.
 
+## V1.9.6 Tasks and tweaks files may be long, 2026-12-24: PASS
+- Re-run after the Debugger fixed the refresh button wait in `smoke.ts`: tests 250/250, `build` PASS, `smoke` SMOKE OK.
+- Earlier run, before that fix:
+- `npm --prefix app test` 250/250 (both sides of the new limit, `suggest.test.ts`), `build` PASS.
+- `smoke` run once: SMOKE FAILED on "refresh button and F5 update in place" only. The refresh note was still empty 1.9 s after the button press (`byButton` ""); `byKey` was fine. The fixed wait in `smoke.ts` looks too short for this vault; not confirmed, not re-run.
+
 ## V1.9.5 Bees above the text, none behind the hive, 2026-12-23: PASS
 - Re-run after the Debugger fixed the F5 wait in `smoke.ts`: tests 249/249, `build` PASS, `smoke` SMOKE OK (F5 check passed).
 - Earlier run, before that fix:

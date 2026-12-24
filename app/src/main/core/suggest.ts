@@ -33,11 +33,14 @@ export const LONG_CHARS = 40_000;
 export const QUEUE_LINES = 120;
 export const QUEUE_CHARS = 16_000;
 export const LOOSE_NOTES = 15;
+export const EDITED_LINES = 1_000; // V1.9.6: tweak and task files are edited all the time, so they may be long
+export const EDITED_CHARS = 150_000;
 
 const hash = (...parts: string[]): string => createHash('sha1').update(parts.join('\0')).digest('hex').slice(0, 8);
 const SKIP = /(^|\/)(_[^/]*|\.[^/]*|history|reports|archive|old)\//i;
 const QUEUES = /^Claude\/(Agents\/Handoffs|notes\/Tasks)\.md$/i;
 const LOGS = /(log|digest|archive|history)[^/]*\.md$/i;
+const EDITED = /(^|\/)TWEAKS\.md$|^Claude\/notes\/Tasks\.md$/i;
 
 type Draft = Omit<Suggestion, 'key' | 'keys'> & { rank: number; sign: string; keys?: string[] };
 
@@ -97,9 +100,12 @@ function long(docs: SearchDoc[]): Draft[] {
     if (d.text === undefined || !/\.md$/i.test(d.rel) || SKIP.test(d.rel)) continue;
     const lines = d.text.split('\n').length;
     const sign = String(Math.floor(d.text.length / 8_000));
-    if (QUEUES.test(d.rel)) {
-      if (lines > QUEUE_LINES || d.text.length > QUEUE_CHARS) out.push({ rank: 4, sign, kind: 'optimization', rel: d.rel, role: 'Vault Librarian', noticed: `\`${d.rel}\` is getting full, ${lines} lines.`, why: 'Every run that reads it pays for the old lines.', ask: `Tidy \`${d.rel}\`: close or drop finished lines, keep every open one.` });
-    } else if (!LOGS.test(d.rel) && (lines > LONG_LINES || d.text.length > LONG_CHARS)) {
+    const queue = QUEUES.test(d.rel);
+    const [maxLines, maxChars] = EDITED.test(d.rel) ? [EDITED_LINES, EDITED_CHARS] : queue ? [QUEUE_LINES, QUEUE_CHARS] : [LONG_LINES, LONG_CHARS];
+    const over = lines > maxLines || d.text.length > maxChars;
+    if (queue) {
+      if (over)out.push({ rank: 4, sign, kind: 'optimization', rel: d.rel, role: 'Vault Librarian', noticed: `\`${d.rel}\` is getting full, ${lines} lines.`, why: 'Every run that reads it pays for the old lines.', ask: `Tidy \`${d.rel}\`: close or drop finished lines, keep every open one.` });
+    } else if (!LOGS.test(d.rel) && over) {
       out.push({ rank: 7, sign, kind: 'optimization', rel: d.rel, role: 'Vault Librarian', noticed: `\`${d.rel}\` is very long, ${lines} lines.`, why: 'Reading it costs a lot and things get lost in it.', ask: `Split or shorten the long note \`${d.rel}\` without losing facts.` });
     }
   }

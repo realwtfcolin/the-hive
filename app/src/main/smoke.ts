@@ -385,7 +385,8 @@ async function topBar(win: BrowserWindow, js: (code: string) => Promise<any>, sh
   await press('Refresh');
   await wait(100);
   const busy = await js("document.querySelector('.bar-btns [aria-label=Refresh]').getAttribute('aria-busy')");
-  await wait(1800);
+  // as for F5 below: wait for the refresh to finish, not for a fixed time
+  await until(js, "document.querySelector('.refresh-note').textContent === 'Updated just now'");
   const byButton = await note();
   await shot(`${VERSION_LABEL}-topbar.png`);
   await wait(3500);

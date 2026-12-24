@@ -13,6 +13,9 @@ A dark, modern, always-open Windows desktop app that shows Claude's memory (and 
 ## Notes
 - State files (project root): [[Projects/The Hive/PROJECT_STATE|PROJECT_STATE]], [[Projects/The Hive/INTERVIEW|INTERVIEW]], `DECISIONS.md`, `PLAN.md`, [[Projects/The Hive/TEST_LOG|TEST_LOG]], `TWEAKS.md`
 - [[Projects/The Hive/notes/Inbox|Inbox]]
+- [[Research MCP Servers and Tools]]: MCP servers and tools worth adding
+- [[Research Modern Dev Stack]]: ten-layer map, gaps and what to skip
+- [[Research Stageshow Skill]]: demo-UI skill, verdict do not install for now
 - [[Projects/The Hive/notes/History/History Index|History Index]], [[Projects/The Hive/notes/History/Project Timeline|Project Timeline]], [[Projects/The Hive/notes/History/Run Log|Run Log]]
 
 ## Setup
