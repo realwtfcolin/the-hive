@@ -13,7 +13,7 @@ interface Props {
   selectedRel: string | null;
   onOpen: (cell: HexCell) => void;
   onBees: (list: WorkingBee[]) => void;
-  seek: { rel: string } | null;
+  seek: { rel: string; open?: boolean } | null;
 }
 
 export function Stage({ root, projectId, heat, covered, selectedRel, onOpen, onBees, seek }: Props) {

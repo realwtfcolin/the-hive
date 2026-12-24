@@ -4,16 +4,17 @@ export interface Settings {
   reduceMotion: boolean;
   queenMessages: boolean;
   suggestions: boolean;
+  animations: 'full' | 'light' | 'off'; // the moving honey
 }
 
 const KEY = 'hive.settings';
-export const DEFAULTS: Settings = { fontScale: 1, reduceMotion: false, queenMessages: true, suggestions: true };
+export const DEFAULTS: Settings = { fontScale: 1, reduceMotion: false, queenMessages: true, suggestions: true, animations: 'full' };
 
 export function loadSettings(): Settings {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>;
     const fs = typeof raw.fontScale === 'number' && raw.fontScale >= 0.85 && raw.fontScale <= 1.4 ? raw.fontScale : 1;
-    return { fontScale: fs, reduceMotion: raw.reduceMotion === true, queenMessages: raw.queenMessages !== false, suggestions: raw.suggestions !== false };
+    return { fontScale: fs, reduceMotion: raw.reduceMotion === true, queenMessages: raw.queenMessages !== false, suggestions: raw.suggestions !== false, animations: raw.animations === 'light' || raw.animations === 'off' ? raw.animations : 'full' };
   } catch {
     return { ...DEFAULTS };
   }
@@ -27,6 +28,7 @@ export function applySettings(s: Settings): void {
   root.dataset.reduceMotion = s.reduceMotion ? 'true' : 'false';
   root.dataset.queenMessages = s.queenMessages ? 'true' : 'false';
   root.dataset.suggestions = s.suggestions ? 'true' : 'false';
+  root.dataset.animations = s.animations;
 }
 
 export function saveSettings(s: Settings): void {

@@ -23,5 +23,6 @@ if (!fs.existsSync(fontDst)) {
 clearStamp(); // from here until the end of `npm run build` the build counts as half written
 await build({ ...common, entryPoints: [path.join(root, 'src/main/index.ts')], outfile: path.join(root, 'dist/main/index.js') });
 await build({ ...common, entryPoints: [path.join(root, 'src/main/health-worker.ts')], outfile: path.join(root, 'dist/main/health-worker.js') });
+await build({ ...common, entryPoints: [path.join(root, 'src/main/usage-worker.ts')], outfile: path.join(root, 'dist/main/usage-worker.js') });
 await build({ ...common, entryPoints: [path.join(root, 'src/preload/index.ts')], outfile: path.join(root, 'dist/preload/index.js') });
 await build({ ...common, entryPoints: [path.join(root, 'src/mcp/server.ts')], outfile: path.join(root, 'dist/mcp/server.js') });

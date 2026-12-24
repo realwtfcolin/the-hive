@@ -2,9 +2,12 @@
 // Read-only: the only things it asks main for are "read this file" and "open/reveal this file".
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useOnRefresh } from '../app/refresh';
+import { CodeView } from '../code/CodeView';
+import { langForFile } from '../code/highlight';
 import type { PreviewData, ProjectRoot } from '../app/types';
 import { Icon } from '../design/icons';
 import { Markdown } from './Markdown';
+import { PicturePreview } from './PicturePreview';
 import { Redact, useFileState, useSensitive } from './Redact';
 import { fillForRel, lookForRel } from '../honey/looks';
 import { artFor } from '../honey/tile-art';
@@ -140,7 +143,7 @@ export function Preview({ row, project }: { row: Row | null; project: ProjectRoo
             </button>
           )}
           <button type="button" className="chip" onClick={() => act('reveal', shown)}>Reveal in folder</button>
-          {isFile && data?.kind === 'text' && (
+          {isFile && (data?.kind === 'text' || data?.kind === 'image') && (
             <button
               type="button"
               className={`chip${hidden ? ' is-active' : ''}`}
@@ -181,16 +184,21 @@ export function Preview({ row, project }: { row: Row | null; project: ProjectRoo
         <div className="preview-body">
           {data.isMarkdown && !raw ? (
             <Markdown body={data.body} linkMap={data.linkMap} fromRel={data.rel} onOpen={go} />
+          ) : langForFile(data.rel) ? (
+            <CodeView text={data.raw} lang={langForFile(data.rel)!} fileKey={data.rel} testId="raw" />
           ) : (
             <pre className="md-pre" data-testid="raw"><Redact text={data.raw} fileKey={data.rel} /></pre>
           )}
           {data.truncated && <p className="muted">Showing the first 256 KB only.</p>}
         </div>
       )}
-      {(data?.kind === 'image' || data?.kind === 'binary') && (
+      {data?.kind === 'image' && project && (
+        <PicturePreview key={`${data.rel}:${data.mtimeMs}`} projectId={project.id} rel={data.rel} name={data.name} ext={data.ext} size={fmtSize(data.size)} bytes={data.size} hidden={hidden} />
+      )}
+      {data?.kind === 'binary' && (
         <div className="preview-body preview-binary muted">
-          <Icon name={data.kind === 'image' ? 'file' : 'file'} size={32} />
-          <p>{data.kind === 'image' ? 'Image files are not drawn here, only described.' : 'No preview for this kind of file.'}</p>
+          <Icon name="file" size={32} />
+          <p>No preview for this kind of file.</p>
         </div>
       )}
 

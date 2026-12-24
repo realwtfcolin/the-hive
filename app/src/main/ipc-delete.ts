@@ -12,7 +12,7 @@ const PRESS = new Set(['mouseDown', 'mouseUp', 'keyDown', 'rawKeyDown', 'keyUp']
 const why = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 export function registerDelete(appData: AppData, projectOf: (id: unknown) => ProjectRoot): void {
-  let pending: { token: string; vault: string; rels: string[]; stop: () => number } | null = null;
+  let pending: { token: string; vault: string; rels: string[]; seen: Set<string>; stop: () => number } | null = null;
   const drop = (): void => {
     pending?.stop();
     pending = null;
@@ -23,12 +23,13 @@ export function registerDelete(appData: AppData, projectOf: (id: unknown) => Pro
       drop();
       const p = projectOf(id);
       if (p.kind !== 'vault') throw new Error('Only the vault has a _to_delete folder.');
-      const rels = rel === null ? await contents(p.rootPath) : [String(rel)];
+      const rels = rel === null ? await contents(p.rootPath) : Array.isArray(rel) ? rel.map(String) : [String(rel)];
+      const seen = new Set<string>();
       const items: Target[] = [];
       const refused: Outcome[] = [];
       for (const r of rels) {
         try {
-          items.push(await inspect(p.rootPath, r));
+          items.push(await inspect(p.rootPath, r, seen));
         } catch (err) {
           refused.push({ rel: r, ok: false, error: why(err) });
         }
@@ -44,6 +45,7 @@ export function registerDelete(appData: AppData, projectOf: (id: unknown) => Pro
         token,
         vault: p.rootPath,
         rels: items.map((t) => t.rel),
+        seen,
         stop: () => {
           sender.removeListener('input-event', note);
           return pressed;
@@ -62,7 +64,7 @@ export function registerDelete(appData: AppData, projectOf: (id: unknown) => Pro
     const pressed = job.stop();
     if (process.env.THE_HIVE_SMOKE === '1') return { ok: false, error: 'Checks never delete from the vault.' };
     if (Date.now() - pressed > 3000) return { ok: false, error: 'Nothing was deleted: confirm with a click or a key press.' };
-    const results = await deleteFromTrash(job.vault, job.rels, shell);
+    const results = await deleteFromTrash(job.vault, job.rels, shell, job.seen);
     try {
       const when = new Date().toISOString();
       const lines = results.map((r) => `- ${when} ${r.ok ? 'to Recycle Bin' : 'NOT deleted'}: ${r.rel}${r.error ? ` (${r.error})` : ''}\n`);

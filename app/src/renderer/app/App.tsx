@@ -10,6 +10,8 @@ import { SensitiveProvider } from '../panes/Redact';
 import { SearchPalette } from '../panes/SearchPalette';
 import { Stage } from '../panes/Stage';
 import { StatusNow } from '../panes/StatusNow';
+import { QueenSuggests } from '../panes/QueenSuggests';
+import { Divider, useLayoutSizes } from './Dividers';
 import type { WorkingBee } from '../panes/status-list';
 import { Toolbar } from '../panes/Toolbar';
 import { DeleteButton, TrashConfirm } from '../panes/TrashDelete';
@@ -20,7 +22,7 @@ import { useOnRefresh } from './refresh';
 import type { AppInfo, CostItem, ProjectRoot, TreeResult } from './types';
 
 type View = 'hex' | 'heat' | 'cost' | 'problems';
-const VIEWS: Array<[View, string]> = [['hex', 'Hexes'], ['heat', 'Heat map'], ['cost', 'Context'], ['problems', 'Problems']];
+const VIEWS: Array<[View, string]> = [['hex', 'Hexes'], ['heat', 'Heat map'], ['cost', 'Usage'], ['problems', 'Problems']];
 
 export function App() {
   const [info, setInfo] = useState<AppInfo | null>(null);
@@ -33,7 +35,9 @@ export function App() {
   const [view, setView] = useState<View>('hex');
   const [cost, setCost] = useState<CostItem | null>(null);
   const [bees, setBees] = useState<WorkingBee[]>([]);
-  const [seek, setSeek] = useState<{ rel: string } | null>(null);
+  const [seek, setSeek] = useState<{ rel: string; open?: boolean } | null>(null);
+  const shell = useRef<HTMLDivElement>(null);
+  const layout = useLayoutSizes(shell);
   const panel = view === 'cost' || view === 'problems'; // these lie over the map
 
   useEffect(() => {
@@ -142,6 +146,16 @@ export function App() {
     setView((v) => (v === 'heat' ? v : 'hex')); // the map may lie under another view
     setSeek({ rel });
   }, []);
+  /** "Show me" of a suggestion: go to it and select it. */
+  const onShow = useCallback((rel: string) => {
+    setView((v) => (v === 'heat' ? v : 'hex'));
+    setSeek({ rel, open: true });
+  }, []);
+  // For the ui-smoke: open a file in the preview by its path.
+  useEffect(() => {
+    window.__hiveOpen = openRel;
+    return () => void delete window.__hiveOpen;
+  }, [openRel]);
   const project = projects.find((p) => p.id === current) ?? null;
   const onDeleted = useCallback((rels: string[]) => {
     setSelected((s) => (s && rels.some((r) => s.key === r || s.key.startsWith(`${r}/`)) ? null : s));
@@ -149,7 +163,7 @@ export function App() {
 
   return (
     <SensitiveProvider>
-    <div className={`shell${panel ? ' is-panel' : ''}${view === 'heat' ? ' is-heat' : ''}`}>
+    <div ref={shell} className={`shell${panel ? ' is-panel' : ''}${view === 'heat' ? ' is-heat' : ''}`}>
       <a className="skip-link" href="#main">Skip to main view</a>
       <Toolbar
         version={info?.version ?? ''}
@@ -168,6 +182,7 @@ export function App() {
         {!result && !error && <div className="tree-skeleton" aria-hidden="true" />}
         <div id="legend-slot" />
       </aside>
+      <Divider which="side" shell={shell} layout={layout} />
       <main className="centre" id="main" tabIndex={-1}>
         <div className="view-toggle" role="group" aria-label="Centre view">
           {VIEWS.map(([v, name]) => (
@@ -181,8 +196,10 @@ export function App() {
         </ErrorBoundary>
         {!panel && selected && <div className="map-delete"><DeleteButton rel={selected.key} /></div>}
       </main>
+      <Divider which="right" shell={shell} layout={layout} />
       <div className="right">
-        <ErrorBoundary label="status panel"><StatusNow bees={bees} onGo={onSeek} /></ErrorBoundary>
+        <ErrorBoundary label="status panel"><StatusNow bees={bees} onGo={onSeek} top={<QueenSuggests projectId={current} onShow={onShow} />} /></ErrorBoundary>
+        <Divider which="status" shell={shell} layout={layout} />
         <ErrorBoundary label="preview">{view === 'cost' && cost ? <CostPreview item={cost} /> : <Preview row={selected} project={project} />}</ErrorBoundary>
       </div>
       <TrashConfirm project={project} onDeleted={onDeleted} />

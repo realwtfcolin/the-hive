@@ -69,6 +69,13 @@ Interview summary, written after rounds 1-4 (Q1-40, R3-1 to R3-10, R4-1 to R4-8)
 ## V1.7.1
 - **The one delete (exception to view-only):** what lies strictly inside the vault-root `_to_delete/` can be sent to the Windows Recycle Bin, never deleted permanently. Only `app/src/main/core/trash-delete.ts` does it (the guard test names it); `_to_delete` itself, same-named folders elsewhere, links and junctions are refused, checked again at the moment of acting. It needs a confirm in the window (Cancel is the default) and a real click or key press that the main process sees itself; scripts, agents and the MCP server cannot trigger it. The log is `deleted-log.md` in The Hive's app data, not `Claude/Deleted Log.md`, which would need a new vault write path. Reason: Colin wants to remove what Claude is not able to delete (2026-12-23).
 
+## V1.8.0
+- **Reading usage numbers:** the Usage view reads all Claude Code session logs on this computer, read-only, in a worker thread. Of each record it keeps only the token numbers, message id, model, time and working folder, in memory, never message text or titles; nothing is written or sent. A message counts once by its id, subagents count in their session, a month is the local calendar month. Average = all sessions with a log here; the monthly ranking counts only this month's messages. Reason: Colin asked for real usage (2026-12-23).
+
+## V1.8.3
+- **Pictures:** still not read on their own; "Show picture" reads one file read-only (up to 12 MB) and hands it to the window as a `data:` URL shown in an `<img>`, so an SVG cannot run. Sensitive files stay hidden until unblurred. Reason: Colin asked for a preview on click (2026-12-23).
+- **Suggestions:** the card in "Status now" replaces the bubble of V1.7.0-2; the map keeps only a marker. Reason: the pop-up lagged (2026-12-23).
+
 ## Known tensions to watch
 - "More beautiful than Obsidian/Notion" is subjective: handled by the traits list and one early look review.
 - Rich animation plus a 5,000-node graph: needs WebGL and a performance budget.

@@ -8,6 +8,7 @@ import { registerPanels } from './ipc-panels';
 import { SearchService } from './search-service';
 import type { SearchFilters, SortKey } from './core/search';
 import { openOrReveal, readPreview } from './core/preview';
+import { readPicture } from './core/picture';
 import type { AppData } from './core/appdata';
 import { VERSION_LABEL } from './core/versions';
 import { blocked } from './core/net-guard';
@@ -90,7 +91,8 @@ export function registerIpc(appData: AppData, onChange: () => void = () => undef
   ipcMain.handle('map:links', (_e, projectId: unknown) => searcher.links(rootOf(projectId)));
 
   ipcMain.handle('preview:read', (_e, projectId: unknown, rel: unknown) => readPreview(rootOf(projectId), String(rel)));
-  ipcMain.handle('preview:open', (_e, projectId: unknown, rel: unknown, mode: unknown) =>
+  ipcMain.handle('preview:picture', (_e, projectId: unknown, rel: unknown) => readPicture(rootOf(projectId), String(rel)));
+  ipcMain.handle('preview:open',(_e, projectId: unknown, rel: unknown, mode: unknown) =>
     openOrReveal(rootOf(projectId), String(rel), mode === 'reveal' ? 'reveal' : 'open', shell),
   );
 }

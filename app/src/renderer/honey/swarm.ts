@@ -3,6 +3,7 @@
 import type { AgentWork, ChangeItem } from '../app/types';
 import { cellXY, HEX_SIZE, type HexCell, type HoneyMap } from '../panes/honeycomb-layout';
 import { hash, TAU } from './ink';
+import type { Doors } from './hive-shape';
 import type { View } from './scene';
 import { walkAt } from './walk';
 
@@ -30,7 +31,13 @@ export interface Bee {
   busy: boolean; // working on a write
   walking: boolean; // about on the cell of its file
   moving: boolean; // its legs, right now
+  out: { side: -1 | 1; y: number } | null; // flying off: by which side, and at what height
+  way: Array<[number, number]>; // through an entrance of the hive: the points still to pass
 }
+
+const EDGE_START = 50; // px beyond the left or right edge: fully out of sight
+const EDGE_GONE = 40;
+const EDGE_AIM = 120;
 
 interface Goal {
   cell: HexCell | null;
@@ -54,6 +61,7 @@ export class Swarm {
   private changes: Array<{ rel: string; at: number }> = [];
   private recent = new Map<string, number>(); // files agents had in hand lately
   private visits = 0;
+  private entries = 0; // arrivals take turns: left, right
 
   /** Bees at work, without the ones flying off. */
   count(): { all: number; agents: number; ids: string[] } {
@@ -119,7 +127,7 @@ export class Swarm {
   }
 
   private hatch(id: string): Bee {
-    const b: Bee = { id, agent: null, x: NaN, y: 0, vx: 0, vy: 0, angle: 1.6, seed: hash(id, 5), side: null, roam: null, leaving: false, landed: false, busy: false, walking: false, moving: false };
+    const b: Bee = { id, agent: null, x: NaN, y: 0, vx: 0, vy: 0, angle: 1.6, seed: hash(id, 5), side: null, roam: null, leaving: false, landed: false, busy: false, walking: false, moving: false, out: null, way: [] };
     this.bees.set(id, b);
     return b;
   }
@@ -161,16 +169,15 @@ export class Swarm {
   }
 
   /** Moves every bee. `still` = reduced motion: they sit at their file and do not fly. */
-  step(map: HoneyMap, view: View, w: number, h: number, now: number, dt: number, still: boolean): void {
+  step(map: HoneyMap, view: View, w: number, h: number, now: number, dt: number, still: boolean, doors?: Doors): void {
     this.assign(now);
     const k = view.k;
     const rs = HEX_SIZE * k;
-    const top = view.y - (h / 2 + 50) / k;
     const goals = new Map<Bee, Goal>();
     const seated = new Map<HexCell, Bee[]>();
     for (const b of [...this.bees.values()].sort((p, q) => (p.id < q.id ? -1 : 1))) {
       const g = b.leaving ? { cell: null, act: 'roam' as const } : this.goal(b, map, now);
-      if (b.leaving && b.id !== this.held && (still || Number.isNaN(b.x) || b.y < top + 10 / k)) {
+      if (b.leaving && b.id !== this.held && (still || Number.isNaN(b.x) || Math.abs(b.x - view.x) * k > w / 2 + EDGE_GONE)) {
         this.bees.delete(b.id);
         continue;
       }
@@ -183,8 +190,40 @@ export class Swarm {
         [b.vx, b.vy, b.moving] = [0, 0, false];
         continue;
       }
-      if (Number.isNaN(b.x)) [b.x, b.y] = [view.x + ((b.seed - 0.5) * w) / k, top]; // flies in from above
-      let [tx, ty] = [b.x + ((b.seed - 0.5) * 200) / k, top - 40 / k];
+      if (Number.isNaN(b.x)) {
+        // Flies in from the left or right, with a sideways start so that the way bends.
+        const side = this.entries++ % 2 ? 1 : -1;
+        [b.x, b.y] = [view.x + (side * (w / 2 + EDGE_START)) / k, view.y + ((b.seed - 0.5) * 0.6 * h) / k];
+        [b.vx, b.vy] = [(-side * 300) / k, ((b.y > view.y ? -1 : 1) * 160) / k];
+        b.way = [];
+        if (doors) {
+          // Over the landing board and through the opening; with that entrance out of view, in at its height.
+          const door = side < 0 ? doors.left : doors.right;
+          if (Math.abs(door.out - view.x) * k < w / 2) {
+            b.way = [[door.out, doors.y], [door.in, doors.y]];
+          } else {
+            b.y = view.y + Math.max(-0.3 * h, Math.min(0.3 * h, (doors.y - view.y) * k)) / k;
+            b.vy = ((b.seed < 0.5 ? -1 : 1) * 160) / k;
+          }
+        }
+      }
+      if (!b.leaving) {
+        if (b.out) [b.out, b.way] = [null, []];
+      } else if (!b.out) {
+        // Off by the nearer side; a bee near the middle goes by its own.
+        const off = (b.x - view.x) * k;
+        const side = Math.abs(off) > w * 0.08 ? (off > 0 ? 1 : -1) : b.seed < 0.5 ? -1 : 1;
+        const bend = (b.y > view.y ? -1 : 1) * (60 + b.seed * 80);
+        b.out = { side, y: view.y + Math.max(-0.4 * h, Math.min(0.4 * h, (b.y - view.y) * k + bend)) / k };
+        b.vy += (Math.sign(bend) * 140) / k;
+        b.way = [];
+        const door = doors && (side < 0 ? doors.left : doors.right);
+        if (door && Math.abs(door.out - view.x) * k < w / 2) {
+          b.way = [[door.in, doors.y], [door.out, doors.y]];
+          b.out.y = doors.y + bend / k;
+        } else if (doors) b.out.y = view.y + Math.max(-0.3 * h, Math.min(0.3 * h, (doors.y - view.y) * k)) / k;
+      }
+      let [tx, ty] = b.out ? [view.x + (b.out.side * (w / 2 + EDGE_AIM)) / k, b.out.y] : [b.x, b.y];
       let [cx, cy] = [tx, ty];
       const near = rs >= NEAR && g.act !== 'roam';
       if (g.cell) {
@@ -203,7 +242,8 @@ export class Swarm {
         }
       }
       b.busy = g.act === 'write' && !b.leaving;
-      const step = near && g.cell && !still ? walkAt(b.seed, seated.get(g.cell)!.indexOf(b), now, g.act === 'write') : null;
+      if (still) b.way = [];
+      const step = near && g.cell && !still && !b.way.length ? walkAt(b.seed, seated.get(g.cell)!.indexOf(b), now, g.act === 'write') : null;
       if (step) [tx, ty] = [cx + step.x * HEX_SIZE, cy + step.y * HEX_SIZE];
       // Once it is there it keeps to the path exactly; a bee already walking may be a little behind after a slow picture.
       b.walking = !!step && Math.hypot(tx - b.x, ty - b.y) * k < (b.walking ? 40 : 8);
@@ -220,19 +260,21 @@ export class Swarm {
         b.angle = Math.atan2(cy - ty, cx - tx);
         continue;
       }
-      // Steer: fast over long ways, slowing down near the goal.
-      const [dx, dy] = [tx - b.x, ty - b.y];
+      // Steer: fast over long ways, slowing down near the goal. A point of the way is passed without slowing.
+      if (b.way.length && Math.hypot(b.way[0][0] - b.x, b.way[0][1] - b.y) * k < 26) b.way.shift();
+      const via = b.way[0];
+      const [dx, dy] = via ? [via[0] - b.x, via[1] - b.y] : [tx - b.x, ty - b.y];
       const far = Math.hypot(dx, dy) * k;
-      const speed = Math.min(Math.max(380, far * 1.3), far / 0.22) / k;
-      const turn = 1 - Math.exp(-dt / 170);
+      const speed = (via ? 380 : Math.min(Math.max(380, far * 1.3), far / 0.22)) / k;
+      const turn = 1 - Math.exp(-dt / (via ? 90 : 170));
       const len = Math.hypot(dx, dy) || 1;
       b.vx += ((dx / len) * speed - b.vx) * turn;
       b.vy += ((dy / len) * speed - b.vy) * turn;
       b.x += (b.vx * dt) / 1000;
       b.y += (b.vy * dt) / 1000;
       const going = Math.hypot(b.vx, b.vy) * k;
-      b.landed = near && g.act === 'read' && far < 5 && going < 12;
-      const want = near && far < 14 ? Math.atan2(cy - b.y, cx - b.x) :Math.atan2(b.vy, b.vx);
+      b.landed = !via && near && g.act === 'read' && far < 5 && going < 12;
+      const want = !via && near && far < 14 ? Math.atan2(cy - b.y, cx - b.x) :Math.atan2(b.vy, b.vx);
       const off = ((want - b.angle + Math.PI * 3) % TAU) - Math.PI;
       if (going > 6 || near) b.angle += off * (1 - Math.exp(-dt / 90));
     }

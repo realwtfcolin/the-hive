@@ -7,6 +7,17 @@ export interface Peak { x: number; h: number; half: number }
 /** How high the pile is at x. The sides run out flat, as loose coins do. */
 export const heightAt = (peaks: Peak[], x: number): number => Math.max(0, ...peaks.map((p) => p.h * Math.max(0, 1 - Math.abs(x - p.x) / p.half) ** 1.15));
 
+/** Single coins placed by hand: [x, y, tilt, seen from the front]. */
+export const loose = (list: Array<[number, number, number, boolean?]>): Coin[] => list.map(([x, y, tilt, face], i) => ({ x, y, tilt, shade: (i % 3) as 0 | 1 | 2, face: !!face, row: 0 }));
+
+/** A small pyramid of coins: `rows` from the ground up, half a coin apart, a little out of order. */
+export function pyramid(rows: number[]): Coin[] {
+  const rnd = random(rows.length * 13 + rows[0]!);
+  return rows.flatMap((n, row) => Array.from({ length: n }, (_, i): Coin => ({
+    x: (i - (n - 1) / 2) * DX + (rnd() - 0.5) * 4, y: -row * 8 + (rnd() - 0.5) * 2, tilt: (rnd() - 0.5) * 16, shade: ((i + row * 2) % 3) as 0 | 1 | 2, face: false, row,
+  }))).reverse();
+}
+
 const DX = 17;
 const DY = 6.4;
 

@@ -2,9 +2,9 @@
 import { useEffect, useRef } from 'react';
 import { Icon } from '../design/icons';
 import { useDialogSound } from '../sound/sound';
-import { count, KINDS, type Ranked } from './Podium';
+import { count, type Ranked } from './Podium';
 
-export function CostList({ title, items, of, from, picked, onPick, onClose }: Ranked & { title: string; from: number; onClose: () => void }) {
+export function CostList({ title, items, from, picked, onPick, onClose }: Ranked & { title: string; from: number; onClose: () => void }) {
   const box = useRef<HTMLDialogElement>(null);
   useDialogSound();
   useEffect(() => {
@@ -12,8 +12,9 @@ export function CostList({ title, items, of, from, picked, onPick, onClose }: Ra
     box.current?.showModal(); // the page behind it is out of reach for keyboard and pointer
     return () => back?.focus();
   }, []);
-  const top = items[0]?.[of] || 1;
-  const sum = items.reduce((s, i) => s + i[of], 0);
+  const top = items[0]?.n || 1;
+  const sum = items.reduce((s, i) => s + i.n, 0);
+  const Row = onPick ? 'button' : 'div';
   /** Tab goes round inside the pop-up. */
   const trap = (e: React.KeyboardEvent): void => {
     if (e.key === 'Escape') e.stopPropagation(); // or the map would zoom out too
@@ -32,22 +33,19 @@ export function CostList({ title, items, of, from, picked, onPick, onClose }: Ra
           <h2>{title}</h2>
           <button type="button" className="chip" data-sound="none" onClick={onClose}>Close</button>
         </header>
-        <p>Places {from} to {from + items.length - 1}, ~{count(sum)} tokens together. The longest bar is place {from}.</p>
+        <p>Places {from} to {from + items.length - 1}, {onPick ? '~' : ''}{count(sum)} tokens together. The longest bar is place {from}.</p>
         <ol className="cost-rows" start={from}>
-          {items.map((i, at) => {
-            const [kind, icon] = KINDS[i.kind];
-            return (
-              <li key={i.id} className={picked === i.id ? 'is-picked' : ''}>
-                <button type="button" className="cost-row" data-sound="click" title={i.where} aria-pressed={picked === i.id} onClick={() => onPick(i)}>
-                  <span className="cost-at">{from + at}</span>
-                  <Icon name={icon} size={16} />
-                  <span className="cost-name"><b>{i.name}</b><span className="muted">{kind}</span></span>
-                  <span className="cost-bar" aria-hidden="true"><i style={{ width: `${Math.max(1.5, (i[of] / top) * 100)}%` }} /></span>
-                  <span className="cost-n">{count(i[of])}</span>
-                </button>
-              </li>
-            );
-          })}
+          {items.map((i, at) => (
+            <li key={i.id} className={picked === i.id ? 'is-picked' : ''}>
+              <Row className="cost-row" title={i.split?.join(', ') ?? i.where} {...(onPick ? { type: 'button' as const, 'data-sound': 'click', 'aria-pressed': picked === i.id, onClick: () => onPick(i.id) } : {})}>
+                <span className="cost-at">{from + at}</span>
+                <Icon name={i.icon} size={16} />
+                <span className="cost-name"><b>{i.name}</b><span className="muted">{i.kind}</span>{i.split && <span className="muted">{i.split.join(', ')}</span>}</span>
+                <span className="cost-bar" aria-hidden="true"><i style={{ width: `${Math.max(1.5, (i.n / top) * 100)}%` }} /></span>
+                <span className="cost-n">{count(i.n)}</span>
+              </Row>
+            </li>
+          ))}
         </ol>
       </div>
     </dialog>

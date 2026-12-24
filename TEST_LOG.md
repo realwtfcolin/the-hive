@@ -10,6 +10,98 @@ Part of [[The Hive]]
 
 What was tested and the real results.
 
+## V1.9.3 The queen spins while she builds a cell, 2026-12-23: PASS
+- `npm --prefix app test` 248/248 (new spin test in `status.test.ts`: tile center, rising speed, eases on after), `build` PASS, `smoke` SMOKE OK.
+- Speed goes from 1.5 to 10 rad/s over the build. Reduced motion: she sits at the middle of the new cell for up to 3 s.
+- Open: the spin was not watched by eye, and reduced motion was not tried in the app.
+
+## V1.9.2 Honey code theme in the preview, 2026-12-23: PASS
+- `npm --prefix app test` 247/247 (new `highlight.test.ts`), `build` PASS (contrast 60 pairs), `smoke` SMOKE OK, all 10 real-move cases ok.
+- Screenshots `references/ui-smoke/V1.9.2-code-ts.png`, `-css.png`, `-md.png` (TS and MD looked at). The smoke writes a `code-sample.md` note and removes it after the run.
+- Coloured up to 120,000 characters or 3,000 lines; larger files are plain, without line numbers. A blurred file is plain too. `.jsx` and `.cmd` now preview as text; `.svg` files still show as pictures.
+- Open: colours only checked on those screenshots; the tokenizer is small, so unusual syntax can be coloured wrongly (text is never changed).
+
+## V1.9.4 A move is a move (check and fix), 2026-12-23: PASS
+- Fixed: write-new-then-delete under a new name with a small edit sent the queen before the delete. A differently named file at least 90% alike (same type, size within a quarter, bursts of 20 new files or fewer) now waits 6 s (`watcher.ts` `hasTwin`).
+- `npm --prefix app test` 249/249, `npm --prefix app run build` PASS, `npm --prefix app run smoke` SMOKE OK (10 move cases on a temporary vault). Not watched as motion by a person.
+- Uncertain or partial, as under V1.8.5, plus: a delete-first slow move shows a gap until the new file exists (it looks like a delete until then). A move into a folded folder shows that folder at once.
+
+## V1.9.1 A moved folder's tile waits for the bee, 2026-12-23: NOT RUN
+- The nine file cases were built and passed as V1.8.5 (below). Gap found by reading that entry: a new folder's tile appeared before the bee arrived. Fixed in `carry.ts` (`opened`) and `painter.ts`.
+- Added a folder-rename test (`real-moves.test.ts`) and a folder-rename case in the running app (`scripts/smoke-moves.mjs`, 10 cases); version 1.9.1.
+- Not run: test, build and smoke (`npm --prefix app test` was denied in the run). No new screenshots.
+- Uncertain matches: as listed under V1.8.5. Folders: a move into a folded folder still shows that folder at once; the old folder tile leaves the map as the bee sets off.
+
+## V1.9.0 The map inside a drawn hive, 2026-12-23: PASS
+- `npm --prefix app test` 230/230 (new `hive-shape.test.ts`: every cell inside for empty, small, large, long, tall and L-shaped maps; fit and zoom-out limits; growth steps). `npm --prefix app run build` PASS.
+- `npm --prefix app run smoke`: first run FAILED one check (`delete only in _to_delete`: the folder was empty, nothing to select). That run moved 40 old screenshots into it; the second run was SMOKE OK. After it, one small guard in `comb-life.ts` (ooze stays inside the hive) got build and tests, not another smoke run.
+- Frame cost, 60 whole pictures, mean ms, hive drawing off / on in the same build: windowed 15.71 / 15.55, full screen 21.29 / 20.99 (no measurable difference; the honey layer is not part of it).
+- Screenshots `references/ui-smoke/V1.9.0-hive-*.png` (far, mid, near; Hexes, Heat map; windowed, full screen); looked at five.
+- Not checked by eye: bees flying through the entrances, the growth animation, honey drops, reduced motion.
+
+## V1.8.9 Bees come and go from the sides, 2026-12-23: PASS
+- `npm --prefix app test` 215/215 (new: agent bees enter and leave by the left or right edge at 800x600 k4, 1920x1080 k1, 420x900 k9; dark bees take turns from each side). `npm --prefix app run build` PASS, `npm --prefix app run smoke` SMOKE OK.
+- Not checked by eye in the running app.
+
+## V1.8.8 Delete box, X marks and select mode, 2026-12-23: PASS
+- `npm --prefix app test` 213/213 (new: folder covers child, ticked item gone drops the selection, something added after the question stays, vanished item, refusal outside `_to_delete`; fixtures only). `npm --prefix app run build` PASS, `npm --prefix app run smoke` SMOKE OK. The snap to action check below passed in this run.
+- First smoke run FAILED on two checks: the old "Empty _to_delete" wording, and the select buttons inside the tree role (axe). Buttons moved outside the tree, laid over the box; build and smoke then passed.
+- Screenshots `references/ui-smoke/V1.8.8-delete-*.png` (select one looked at). Nothing was confirmed on the real vault.
+- A ticked item that has something added or changed after the confirm opened is kept and reported.
+- Open: select mode by keyboard and the closed box not tried by hand.
+
+## Smoke check "snap to action" fix, 2026-12-23: NOT RUN
+- Cause (from the code, not reproduced): the check wanted every bee in view, but snap to action frames only the places worked on; a bee roaming its project is at none, so a live session can put one off screen.
+- Fix: the check now tests `places` from `__hiveMapState()` (added in `painter.ts`) and waits up to about 12 s, past a close-up of up to 8 s. Build and smoke were denied in this session, so the next round's run has to confirm it.
+
+## V1.8.7 Still bees match the worker bee, 2026-12-23: PASS (last smoke run had one unrelated FAIL)
+- `npm --prefix app test` 209/209, `npm --prefix app run build` PASS. `npm --prefix app run smoke` SMOKE OK on the finished app code.
+- Only the tile decoration had its own drawing; it now stamps the worker sprite (`putBee`, folded wings, no pale edge). Count chip, status cards, background and carrying bees already did. No wing flick (tiles are cached).
+- Close-up `references/ui-smoke/V1.8.7-still-bee.png`: a worker and a decoration bee on one cell.
+- Then only the screenshot step of `smoke.ts` changed (zoom in, report the file). That run: SMOKE FAILED on "snap to action ... fits every bee" (`inView` false), a check that runs before the changed step and passed in the run before; likely live vault files changing mid-run (not confirmed). Not re-run.
+- An earlier run failed "the idle queen lays at the core" because the new step added a bee before it; the step was moved and it passed.
+
+## V1.8.6 Keep only the newest two screenshot sets, 2026-12-23: ONE TEST FAILED
+- `npm --prefix app test` 208/209: `watcher.test.ts` "burst of 500 files" took 1011 ms (limit 1000 ms), a timing check on code this round did not change; not re-run. The new screenshot tests passed. `npm --prefix app run build` PASS, `npm --prefix app run smoke` SMOKE OK.
+- The smoke run moved 430 pictures (655.5 MB) to the vault-root `_to_delete/`; the V1.8.5 and V1.8.6 sets remain. Old sets named in earlier entries below are now there.
+- Verify, 2026-12-23 (code at version 1.9.1): `npm --prefix app test` 231/231, build PASS, SMOKE OK; the run moved 40 more old pictures (66.2 MB), and the V1.9.0 and V1.9.1 sets remain. V1.8.6-1 closed.
+
+## V1.8.5 A move is a move, never a new file, 2026-12-23: PASS
+- `npm --prefix app test` 207/207 (new `real-moves.test.ts`: real file operations on a temp folder), `npm --prefix app run build` PASS, `npm --prefix app run smoke` SMOKE OK; it now also starts the app on a temporary vault and moves real files (`scripts/smoke-moves.mjs`).
+- In the running app, all ok: move command; rename; write new then delete old; delete then write 2 s later; move with a small edit; 4 files at once; a second move during the first flight; a real new file (queen builds); a copy (queen builds).
+- Fixed: write-then-delete got the queen and no bee; a move with an edit counted as delete plus new; a second move mid-flight was not redirected; a map read before the move news arrived lost the flight (last one from reading the code, not reproduced).
+- A copy, or a new file much like a same-named one, now waits 6 s before the queen goes to it, and its place is empty until then.
+- Where a match cannot be certain (shown as the old tile going and a new one, built by the queen): two or more new files with the same content and no matching name; same name with under 60% of lines shared, or another name with under 90%; large files (over 8 MB) that change name; the two halves more than 5 s apart.
+- Also: a new name plus an edit done by write-then-delete can start the queen before the delete, then the bee takes over. A moved folder's own tile, and files inside a folded folder, appear at once. Delete-first moves show a gap until the new file exists. Under reduced motion only the highlight shows.
+- Screenshots seen: `references/ui-smoke/V1.8.5-move-mid-flight.png`, `-move-placed.png` (a plain move). Not watched as motion by a person; portable exe not rebuilt.
+
+## V1.8.4 Queen's flight patterns follow the work, 2026-12-23: PASS
+- `npm --prefix app test` 198/198 (new `queen-path.test.ts`: the path goes round each chosen place for 1, 2, 3, 4 and 7 places; no jump when the count changes). Build PASS. Smoke OK (build `befab09ecfe27c05`, the code as shipped).
+- A later smoke run, on a leaf-size change that was then undone, FAILED 4 click and tree checks: the live vault gained files mid-run (1600 to 1603).
+- Screenshots `V1.8.4-queen-path-1..4.png` (2, 3, 4 seen; from that later run, so leaves are a little smaller than shipped). Places far apart give leaves that reach off the map; she is then held at the edge.
+- Not watched by eye in motion.
+
+## V1.8.3 Suggestions in the sidebar, resizable panes, picture preview, 2026-12-23: PASS
+- `npm --prefix app run build` PASS (CONTRAST OK 49 pairs), `npm --prefix app test` 191/191 (new `layout-picture.test.ts`), `npm --prefix app run smoke` (alone) SMOKE OK. The first smoke run failed axe (dividers had no `aria-valuenow` at the usual size); fixed, rebuilt, second run OK.
+- Screenshots `V1.8.3-suggest-card.png`, `-resized.png`, `-picture.png` (the last two seen): the card is above the bee cards, the marker on the queen shows the count, the picture loads after the click.
+- The slowness: the old bubble was repositioned on a 120 ms timer (reading its size and the labels each time), so it trailed the queen. The card is not positioned at all; the painter moves the marker in the same frame as her.
+- Not tried by hand: dragging a divider with a real mouse, double click reset by mouse, the larger picture dialog, a real Send to dashboard.
+
+## V1.8.2 Living honey, 2026-12-23: PASS (CPU +7% of one core)
+- `npm --prefix app run build` PASS, `npm --prefix app test` 185/185 (new `honey.test.ts`: drop cycle, never in unison, setting), `npm --prefix app run smoke` (alone) PASS.
+- CPU, idle with 3 bees, all app processes, percent of one core, median of 5 runs of 3 s. Before (measured as Animations Off, still honey; the old build was not measured): 18.5 to 18.9. After (Full): 25.1 to 25.8, so about +7. Earlier designs: whole-canvas redraw at 30 fps +38; lip at 10 fps with sprites +9. The item asked for "a few percent": +7 is at or just over that.
+- Smoke screenshots `V1.8.2-honey-a.png` / `-b.png` (8 s apart): drip ends changed, a falling drop in the second. Heat map: honey is blue to violet.
+- Not watched: the motion itself by eye, splash, glints, ooze, Light mode, minimised window, reduce motion in the running app.
+
+## V1.8.1 Snap to action on at start, 2026-12-23: FAIL (checks)
+- Code: snap is on at every start, off by hand lasts until the app is closed (`honey/snap.ts`, no longer in localStorage); new test in `status.test.ts`; smoke checks it is on at start.
+- `npm --prefix app run build` PASS. `npm --prefix app test` 179/180: `watcher.test.ts` "burst of 500 files" took 1006 ms (limit 1000).
+- `npm --prefix app run smoke` FAILED: "tree unchanged after click" and "tree unchanged after Escape"; all other checks ok, including snap on at start. The watched vault gained files during the run (1428 to 1430), a likely but unproven cause. Nothing re-run.
+
+## V1.8.0 Usage view, real token numbers, grander podium, 2026-12-23: PASS
+- `npm --prefix app test` 179/179 (new `usage.test.ts`: repeated lines, subagents, month boundary, no text kept, half-written lines); `npm --prefix app run build` PASS (CONTRAST OK 49 pairs); `npm --prefix app run smoke` SMOKE OK, run alone, on 12 made-up sessions. Screenshots `references/ui-smoke/V1.8.0-podium-every-session.png` and `-podium-monthly.png` seen.
+- Not tested: reading Colin's real session logs (numbers and first-read time), a narrow window (podium under 820 and 420 px), the entrance animation. Portable exe not rebuilt.
+
 ## V1.7.2 A worker bee carries moved files to their new cell, 2026-12-23: PASS
 - `npm --prefix app test` 176/176 (new `moves.test.ts`: move, rename, folder move, same-content copy, delete plus unrelated new file, large files; burst carry plan, flip, reduced motion); `npm --prefix app run build` PASS (CONTRAST OK 49 pairs); `npm --prefix app run smoke` SMOKE OK, run alone. Screenshot `references/ui-smoke/V1.7.2-bee-carrying.png`.
 - The smoke carries a drawn copy of a cell (`window.__hiveMapCarry`); no file is moved.

@@ -71,3 +71,14 @@ One line per finished run: date | version | result | role | model | effort | min
 - 2026-12-23 01:48 | V1.7.0 R1 | OK | Builder | sonnet | medium | 2 | $0.61 | 0 | Finished 1 round(s). CURRENT ROUND is now: V1.7.1.
 - 2026-12-23 01:51 | V1.7.1 R2 | WARN | Builder | sonnet | medium | 6 | $1.06 | 35 | Finished 1 round(s). CURRENT ROUND is now: V1.7.2.
 - 2026-12-23 01:58 | V1.7.2 R2 | OK | Builder | sonnet | medium | 4 | $1.17 | 35 | Finished 1 round(s). CURRENT ROUND is now: V1.8.0.
+- 2026-12-23 02:13 | V1.8.7 R4 | WARN | Builder | sonnet | medium | 71 | $11.09 | 413 | Finished. 2 rounds or steps failed and went to the Debugger (3 items parked); nothing is run again on its own. Run until done stopped: 8 rounds have run. Built:
+- 2026-12-23 03:27 | V1.8.5 | OK | Colin | n/a | n/a | 0 | n/a | 0 | Blocker Re-queued V1.8.5 (V1.8.5-1): Parked item needs you (V1.8.5)
+- 2026-12-23 03:27 | V1.8.8 | OK | Colin | n/a | n/a | 0 | n/a | 1 | Blocker Resolved: The Hive is paused (PAUSED-The_Hive.txt)
+- 2026-12-23 03:28 | V1.8.8 R4 | WARN | Builder | sonnet | medium | 11 | $1.21 | 48 | Finished 1 round(s). CURRENT ROUND is now: V1.8.9.
+- 2026-12-23 03:41 | n/a | OK | Colin | n/a | n/a | 0 | n/a | 0 | Blocker Dismissed: Parked item needs you
+- 2026-12-23 03:41 | V1.8.9 R5 | WARN | Builder | sonnet | medium | 6 | $0.63 | 44 | Finished 1 round(s). CURRENT ROUND is now: V1.9.0.
+- 2026-12-23 03:47 | V1.9.3 R4 | WARN | Builder | sonnet | medium | 40 | $6.19 | 123 | Finished with 1 item parked; the Debugger has it. Run until done done: the definition of done is met. Built: V1.9.0, V1.6.5, V1.8.6, V1.9.2, V1.9.3.
+- 2026-12-23 04:42 | V1.9.1 | OK | Colin | n/a | n/a | 0 | n/a | 0 | Blocker Re-queued V1.9.1 (V1.9.1-1): Parked item needs you (V1.9.1)
+- 2026-12-23 04:43 | V1.9.4 R4 | WARN | Builder | sonnet | medium | 7 | $0.58 | 57 | Finished with 1 item parked; the Debugger has it. Finished 1 round(s). CURRENT ROUND is now: none.
+- 2026-12-23 23:25 | V1.9.4 | OK | Colin | n/a | n/a | 0 | n/a | 0 | Blocker Re-queued V1.9.4 (V1.9.4-1): Parked item needs you (V1.9.4)
+- 2026-12-23 23:25 | V1.9.4 R4 | OK | Builder | sonnet | medium | 1 | $0.34 | 0 | Finished 1 round(s). CURRENT ROUND is now: none.

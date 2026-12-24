@@ -18,3 +18,4 @@ Chronological record of what was decided and built. Add a new entry whenever a v
 
 ## 2026-12-23
 - Moved the 9 oldest Done items out of TWEAKS.md into [[Tweaks Done Archive 2026-12-23]] (31 Done items down to 22).
+- Moved 12 more (V1.3.0 and earlier) into [[Tweaks Done Archive 2026-12-23 2]] (by hand: `backup-note.mjs` was denied).

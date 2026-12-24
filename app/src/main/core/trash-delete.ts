@@ -34,32 +34,38 @@ async function place(vault: string, parts: string[]): Promise<string> {
   return abs;
 }
 
-async function count(abs: string, t: Target): Promise<void> {
+async function count(abs: string, at: string, t: Target, seen?: Set<string>): Promise<void> {
   for (const e of await fsp.readdir(abs, { withFileTypes: true })) {
     const child = path.join(abs, e.name);
+    const name = `${at}/${e.name}`;
     if (e.isSymbolicLink()) throw new Error('It holds a link or junction. It is not deleted from here.');
     if (e.isDirectory()) {
       t.folders++;
-      await count(child, t);
+      seen?.add(`${name}/`);
+      await count(child, name, t, seen);
     } else {
+      const st = await fsp.lstat(child);
       t.files++;
-      t.bytes += (await fsp.lstat(child)).size;
+      t.bytes += st.size;
+      seen?.add(`${name}|${st.size}|${st.mtimeMs}`);
     }
   }
 }
 
-/** What would go: the item itself with its file and folder counts and size. Throws when it must not be deleted. */
-export async function inspect(vault: string, rel: string): Promise<Target> {
+/** What would go: the item itself with its file and folder counts and size. Throws when it must not be deleted.
+ *  `seen` collects what it holds: one entry per file (with size and time) and per folder. */
+export async function inspect(vault: string, rel: string, seen?: Set<string>): Promise<Target> {
   const parts = partsOf(rel);
   const abs = await place(vault, parts);
   const st = await fsp.lstat(abs);
   const t: Target = { rel: parts.join('/'), dir: st.isDirectory(), files: 0, folders: 0, bytes: 0 };
   if (t.dir) {
     t.folders = 1;
-    await count(abs, t);
+    await count(abs, t.rel, t, seen);
   } else {
     t.files = 1;
     t.bytes = st.size;
+    seen?.add(`${t.rel}|${st.size}|${st.mtimeMs}`);
   }
   return t;
 }
@@ -71,12 +77,15 @@ export async function contents(vault: string): Promise<string[]> {
   return (await fsp.readdir(abs)).map((name) => `${TRASH_DIR}/${name}`);
 }
 
-/** Sends each item to the Recycle Bin, checking it again at that moment. One failure does not stop the others. */
-export async function deleteFromTrash(vault: string, rels: string[], bin: Bin): Promise<Outcome[]> {
+/** Sends each item to the Recycle Bin, checking it again at that moment. One failure does not stop the others.
+ *  With `asked` (what `inspect` saw when the person was asked), an item that holds anything else by now stays. */
+export async function deleteFromTrash(vault: string, rels: string[], bin: Bin, asked?: ReadonlySet<string>): Promise<Outcome[]> {
   const out: Outcome[] = [];
   for (const rel of rels) {
     try {
-      await inspect(vault, rel);
+      const now = new Set<string>();
+      await inspect(vault, rel, now);
+      if (asked && [...now].some((x) => !asked.has(x))) throw new Error('It was added to or changed after you were asked. It is not deleted.');
       const abs = await place(vault, partsOf(rel));
       await bin.trashItem(abs);
       out.push({ rel, ok: true });

@@ -1,17 +1,17 @@
 // The queen bee stands for the Assistant. She is always there: with nothing to do she stays at the core of the hive
-// (queen-idle.ts), and while bees work she flies a slow orbit around the place they are at. The one thing she does herself is build the cell of a
+// (queen-idle.ts), and while bees work she flies a slow path round the places they are at (queen-path.ts). The one thing she does herself is build the cell of a
 // new file (build.ts says where and when).
 import type { Job } from './build';
-import { cellXY, HEX_SIZE, type Box, type HexCell, type HoneyMap } from '../panes/honeycomb-layout';
+import { cellXY, type HexCell, type HoneyMap } from '../panes/honeycomb-layout';
 import { TAU } from './ink';
 import { coreCells, idleAt, type Act } from './queen-idle';
+import { along, queenShape } from './queen-path';
 import type { View } from './scene';
 
 export const QUEEN_ID = 'queen';
-const BESIDE = 75; // px outside the place the bees are at
 const INSET = 52; // px she keeps from the edge of the map
-export const ORBIT_MS = 26_000; // once around
-const REST = -0.75; // where on the orbit she is with reduced motion (up and to the right)
+export const ORBIT_MS = 26_000; // once around one place; each further place adds to it
+const ABOVE = 40; // px above the middle of the work where she sits with reduced motion
 
 export class Queen {
   x = NaN; // world units, like the bees
@@ -23,45 +23,61 @@ export class Queen {
   act: Act | null = null; // what she does while nothing is worked on
   laying = false; // she is on her cell, laying
   private idleSince: number | null = null;
-  private flight: { id: number; x: number; y: number } | null = null; // where she left from
+  private flight: { id: number; x: number; y: number; heading: number } | null = null; // where she left from
+  private spin = 0; // rad/s, dies away after a build
+  private phase = 0; // 0..1 round her path
+  private path = ''; // which places the path goes round; empty while she is off it
+  private off: [number, number] = [0, 0]; // how far she still is from it, world units
 
   /** `area` = the tiles the bees are at, empty when none works. */
   step(map: HoneyMap, area: HexCell[], view: View, w: number, h: number, now: number, dt: number, still: boolean, held: boolean, job: Job | null = null): void {
+    const before = this.angle;
+    this.move(map, area, view, w, h, now, dt, still, held, job);
+    if (still) this.spin = 0;
+    if (job || held || !this.spin) return;
+    // Out of the spin: she keeps turning, ever slower, then steers again.
+    this.angle = before + (this.spin * dt) / 1000;
+    this.spin *= Math.exp(-dt / 300);
+    if (this.spin < 1) this.spin = 0;
+    this.gliding = true;
+  }
+
+  private move(map: HoneyMap, area: HexCell[], view: View, w: number, h: number, now: number, dt: number, still: boolean, held: boolean, job: Job | null): void {
     this.atWork = job?.cells ?? 0;
     if (held && !Number.isNaN(this.x)) return void (this.gliding = false);
     if (job || area.length) [this.idleSince, this.act, this.laying] = [null, null, false];
-    if (job) return this.build(job, now);
+    if (job || !area.length) this.path = '';
+    if (job) return this.build(job, still);
     this.flight = null;
     this.watching = area.length > 0;
     if (!area.length) return this.rest(map, view.k, now, dt, still);
     const { k } = view;
-    const box = boxOf(area);
-    const r = HEX_SIZE * k;
-    const [cx, cy] = [(box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2];
-    const [mx, my] = [(cx - view.x) * k + w / 2, (cy - view.y) * k + h / 2];
-    const [hw, hh] = [((box.x1 - box.x0) / 2) * k + r, ((box.y1 - box.y0) / 2) * k + r];
-    // Wide enough to pass outside the corners of the box, so she stays off the names inside it.
-    const [rx, ry] = [Math.max(hw + BESIDE, hw * 1.42), Math.max(hh + BESIDE, hh * 1.42)];
-    const turn = still ? REST : (now / ORBIT_MS) * TAU;
-    let [px, py] = [mx + Math.cos(turn) * rx, my + Math.sin(turn) * ry];
+    const shape = queenShape(area, k);
+    if (!still) this.phase = (this.phase + dt / (ORBIT_MS * Math.max(1, shape.places.length * 0.7))) % 1;
+    const at = along(shape, this.phase);
+    let [tx, ty] = still ? [shape.middle[0], shape.middle[1] - ABOVE / k] : [at.x, at.y];
     // What she circles is on screen: she stays on screen too, clear of the buttons.
-    if (mx + hw > 0 && my + hh > 0 && mx - hw < w && my - hh < h && w > INSET * 3 && h > INSET * 4) {
-      px = Math.max(INSET, Math.min(w - INSET, px));
-      py = Math.max(80, Math.min(px > w - 270 ? h - 230 : h - 70, py));
+    const seen = shape.places.some((p) => Math.abs(p.x - view.x * k) - p.hw < w / 2 && Math.abs(p.y - view.y * k) - p.hh < h / 2);
+    if (seen && w > INSET * 3 && h > INSET * 4) {
+      const px = Math.max(INSET, Math.min(w - INSET, (tx - view.x) * k + w / 2));
+      const py = Math.max(80, Math.min(px > w - 270 ? h - 230 : h - 70, (ty - view.y) * k + h / 2));
+      [tx, ty] = [(px - w / 2) / k + view.x, (py - h / 2) / k + view.y];
     }
-    const [tx, ty] = [(px - w / 2) / k + view.x, (py - h / 2) / k + view.y];
-    const ahead = Math.atan2(Math.cos(turn) * ry, -Math.sin(turn) * rx); // the way round
     if (still || Number.isNaN(this.x)) {
-      [this.x, this.y, this.angle, this.gliding] = [tx, ty, ahead, false];
+      [this.x, this.y, this.angle, this.gliding, this.path, this.off] = [tx, ty, at.angle, false, '', [0, 0]];
       return;
     }
     this.gliding = true;
-    const by = 1 - Math.exp(-dt / 420);
-    const [dx, dy] = [(tx - this.x) * by, (ty - this.y) * by];
+    // A new shape (places came, moved or went): she carries on from where she is and eases onto it.
+    const path = shape.places.map((p) => `${Math.round(p.x / k)},${Math.round(p.y / k)}`).sort().join(' ');
+    if (path !== this.path) [this.path, this.off] = [path, [this.x - tx, this.y - ty]];
+    const keep = Math.exp(-dt / 700);
+    this.off = [this.off[0] * keep, this.off[1] * keep];
+    const [dx, dy] = [tx + this.off[0] - this.x, ty + this.off[1] - this.y];
     [this.x, this.y] = [this.x + dx, this.y + dy];
-    const look = Math.hypot(dx, dy) * k > 0.2 ? Math.atan2(dy, dx) : ahead;
-    const off = ((look - this.angle + Math.PI * 3) % TAU) - Math.PI;
-    this.angle += off * (1 - Math.exp(-dt / 300));
+    const look = Math.hypot(dx, dy) * k > 0.2 ? Math.atan2(dy, dx) : at.angle;
+    const turn = ((look - this.angle + Math.PI * 3) % TAU) - Math.PI;
+    this.angle += turn * (1 - Math.exp(-dt / 300));
   }
 
   /** Nothing is worked on: she keeps to the core of the hive. With reduced motion she rests there, still. */
@@ -85,25 +101,23 @@ export class Queen {
     this.gliding = !this.laying;
   }
 
-  /** Flies to a new cell and stays over it, head at the edge being drawn. */
-  private build(job: Job, now: number): void {
-    if (this.flight?.id !== job.id) this.flight = { id: job.id, x: Number.isNaN(this.x) ? job.x : this.x, y: Number.isNaN(this.x) ? job.y : this.y };
+  /** Flies to the middle of a new cell and spins there, faster and faster until it is full. Reduced motion: she sits. */
+  private build(job: Job, still: boolean): void {
+    if (still) {
+      [this.x, this.y, this.angle, this.gliding, this.flight] = [job.x, job.y, -Math.PI / 2, false, null];
+      return;
+    }
+    if (this.flight?.id !== job.id) {
+      const [x, y] = Number.isNaN(this.x) ? [job.x, job.y] : [this.x, this.y];
+      const heading = Math.hypot(job.x - x, job.y - y) > 1 ? Math.atan2(job.y - y, job.x - x) : this.angle;
+      this.flight = { id: job.id, x, y, heading };
+    }
     const from = this.flight;
     const p = job.flown;
     [this.x, this.y] = [from.x + (job.x - from.x) * p, from.y + (job.y - from.y) * p];
-    const flying = p < 1 && Math.hypot(job.x - from.x, job.y - from.y) > 1;
-    this.angle = flying ? Math.atan2(job.y - from.y, job.x - from.x) : job.angle ?? (now / 700) % TAU;
+    this.angle = from.heading + (p < 1 ? 0 : job.turned);
+    this.spin = p < 1 ? 0 : job.speed;
     this.gliding = true;
   }
 
-}
-
-/** The box around the middles of these cells, world units. */
-function boxOf(cells: HexCell[]): Box {
-  const box: Box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
-  for (const c of cells) {
-    const [x, y] = cellXY(c);
-    [box.x0, box.y0, box.x1, box.y1] = [Math.min(box.x0, x), Math.min(box.y0, y), Math.max(box.x1, x), Math.max(box.y1, y)];
-  }
-  return box;
 }

@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import type { FSWatcher } from 'node:fs';
 import type { AppData } from './appdata';
 import { diffLines, type DiffResult } from './diff';
-import { pairMoves } from './moves';
+import { alike, OTHER_NAME, pairEdited, pairMoves, SAME_NAME } from './moves';
 import * as rofs from './ro-fs';
 import { hashOf, loadBaseline, saveBaseline, type Baseline, type FileRecord, type SnapshotStore } from './snapshots';
 
@@ -20,6 +20,8 @@ export interface ChangeEvent {
   time: number;
   source: 'live' | 'rescan' | 'startup';
   diff?: DiffResult;
+  /** Created only: a file like this one is still there, so this may be the first half of a move. */
+  twin?: boolean;
   /** False when the old content is unknown (startup change found by size/mtime/hash only). */
   diffAvailable: boolean;
 }
@@ -78,6 +80,7 @@ export class FolderWatcher {
   private pending = new Set<string>();
   private lost: Array<{ rel: string; rec: FileRecord; at: number }> = []; // just gone: may still turn up elsewhere
   private readonly moveMs = 5_000;
+  private born: Array<{ rel: string; rec: FileRecord; at: number }> = []; // just created: the old one may go next
   private moved = false;
   private timer: NodeJS.Timeout | null = null;
   private rescanTimer: NodeJS.Timeout | null = null;
@@ -217,6 +220,22 @@ export class FolderWatcher {
     return last;
   }
 
+  /** Is there a known file with this content, or one much like it (under another name: nearly the same)? `few`: not a burst. */
+  private async hasTwin(c: { rel: string; rec: FileRecord; text: string | null }, few: boolean): Promise<boolean> {
+    const name = path.posix.basename(c.rel);
+    for (const [rel, rec] of Object.entries(this.known)) {
+      if (rel === c.rel) continue;
+      if (rec.size > 0 && rec.hash === c.rec.hash) return true;
+      if (c.text === null) continue;
+      // Under another name only files of the same kind and about the same size are read.
+      const same = path.posix.basename(rel) === name;
+      if (!same && (!few || path.posix.extname(rel) !== path.posix.extname(name) || Math.abs(rec.size - c.rec.size) > c.rec.size / 4)) continue;
+      const old = await this.o.store.get(rec.hash);
+      if (old !== null && alike(old, c.text) >= (same ? SAME_NAME : OTHER_NAME)) return true;
+    }
+    return false;
+  }
+
   private async process(rels: Set<string>, source: ChangeEvent['source'], silent: boolean): Promise<ChangeEvent[]> {
     const list = [...rels];
     const created: { rel: string; rec: FileRecord; text: string | null }[] = [];
@@ -258,8 +277,20 @@ export class FolderWatcher {
     const back = new Set(created.map((c) => c.rel)); // back at its old path: saved anew, not moved
     this.lost = this.lost.filter((l) => now - l.at <= this.moveMs && !back.has(l.rel));
     const here = new Set(deleted.map((d) => d.rel));
-    for (const [d, c] of pairMoves([...deleted, ...this.lost.filter((l) => !here.has(l.rel))], created, MAX_HASH_BYTES)) {
-      remaining.splice(remaining.indexOf(c), 1);
+    this.born = this.born.filter((b) => now - b.at <= this.moveMs && this.known[b.rel]?.hash === b.rec.hash);
+    const went = [...deleted, ...this.lost.filter((l) => !here.has(l.rel))];
+    const came = [...created, ...this.born.filter((b) => !here.has(b.rel))];
+    const pairs: Array<[(typeof went)[number], (typeof came)[number]]> = silent ? [] : pairMoves(went, came, MAX_HASH_BYTES);
+    if (!silent && went.length && came.length) {
+      const texts = new Map(created.map((c) => [c.rel, c.text]));
+      const used = new Set(pairs.flatMap(([d, c]) => [d.rel, c.rel]));
+      const textOf = async (s: { rel: string; rec: { hash: string } }): Promise<string | null> => texts.get(s.rel) ?? (TEXT_EXT.test(s.rel) ? this.o.store.get(s.rec.hash) : null);
+      pairs.push(...(await pairEdited(went.filter((d) => !used.has(d.rel)), came.filter((c) => !used.has(c.rel)), textOf)));
+    }
+    for (const [d, c] of pairs) {
+      const at = remaining.findIndex((r) => r.rel === c.rel);
+      if (at >= 0) remaining.splice(at, 1);
+      this.born = this.born.filter((b) => b.rel !== c.rel);
       const i = deleted.indexOf(d);
       if (i >= 0) deleted.splice(i, 1);
       this.lost = this.lost.filter((l) => l.rel !== d.rel);
@@ -271,14 +302,17 @@ export class FolderWatcher {
     // R4 fix: the snapshot files of a burst are written 32 at a time (the index is saved once, see SnapshotStore.flush), not one after another.
     for (let i = 0; i < remaining.length; i += 32) await Promise.all(remaining.slice(i, i + 32).map(async (c) => { if (c.text !== null) await this.o.store.put(c.text); }));
     for (const c of remaining) {
+      const twin = !silent && (await this.hasTwin(c, remaining.length <= 20));
       this.known[c.rel] = c.rec;
-      events.push({ kind: 'created', path: c.rel, hash: c.rec.hash, size: c.rec.size, time: now, source, diffAvailable: false });
+      if (!silent) this.born.push({ rel: c.rel, rec: c.rec, at: now });
+      events.push({ kind: 'created', path: c.rel, hash: c.rec.hash, size: c.rec.size, time: now, source, diffAvailable: false, ...(twin ? { twin } : {}) });
     }
     for (const m of modified) {
       const oldHash = this.known[m.rel].hash;
       const oldText = await this.o.store.get(oldHash);
       if (m.text !== null) await this.o.store.put(m.text);
       this.known[m.rel] = m.rec;
+      for (const b of this.born) if (b.rel === m.rel) b.rec = m.rec; // still being written
       const ev: ChangeEvent = { kind: 'modified', path: m.rel, hash: m.rec.hash, size: m.rec.size, time: now, source, diffAvailable: false };
       if (oldText !== null && m.text !== null) {
         ev.diff = diffLines(oldText, m.text);

@@ -45,6 +45,20 @@
   --heat-5: #fff6bf;
   --heat-ink: #ffffff;
 
+  /* Honey code theme (V1.9.2): told apart by lightness, and by italic or weight in code/code.css */
+  --code-bg: #16100a;
+  --code-text: #f1e6cf;
+  --code-line: #9d8561;
+  --code-comment: #a48a63;
+  --code-string: #e6c46a;
+  --code-number: #f59a3c;
+  --code-keyword: #ffd21f;
+  --code-function: #fff0b8;
+  --code-type: #dc9f62;
+  --code-property: #d3bd93;
+  --code-operator: #bd9355;
+  --code-tag: #eda915;
+
   /* Type */
   --font-ui: 'Inter Hive', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
   --font-mono: 'Cascadia Mono', 'Cascadia Code', Consolas, ui-monospace, monospace;

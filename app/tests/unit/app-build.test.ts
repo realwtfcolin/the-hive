@@ -6,6 +6,8 @@ import * as path from 'node:path';
 import { buildId, relaunchArgs, watchBuild } from '../../src/main/core/app-build';
 // @ts-expect-error plain script without types
 import { clearStamp, writeStamp } from '../../scripts/build-stamp.mjs';
+// @ts-expect-error plain script without types
+import { tidyShots } from '../../scripts/smoke-moves.mjs';
 
 const made: string[] = [];
 function dist(): string {
@@ -43,6 +45,29 @@ describe('is there a newer build', () => {
     const waiting = watchBuild(d); // started in the middle of a build
     writeStamp(d);
     expect(waiting()).toBe(true);
+  });
+});
+
+describe('old test screenshots', () => {
+  it('keeps the two newest sets and moves only older screenshots', () => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'hive-shots-'));
+    made.push(d);
+    const names = ['R12-a.png', 'R12b-a.png', 'V1.8.9-a.png', 'V1.8.10-a.png', 'V1.8.10-b.png', 'V1.9.0-a.png', 'logo.png', 'V1.0.0-notes.md'];
+    for (const f of names) fs.writeFileSync(path.join(d, f), 'xx');
+    fs.mkdirSync(path.join(d, 'V1.0.0-folder.png'));
+    const moved: string[] = [];
+    const done = tidyShots(d, (file: string) => (moved.push(path.basename(file)), { ok: true }));
+    expect(moved.sort()).toEqual(['R12-a.png', 'R12b-a.png', 'V1.8.9-a.png']);
+    expect(done).toEqual({ moved: 3, bytes: 6, refused: [] });
+  });
+
+  it('stops at the first refused move', () => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'hive-shots-'));
+    made.push(d);
+    for (const f of ['V1.0.0-a.png', 'V1.0.0-b.png', 'V1.1.0-a.png', 'V1.2.0-a.png']) fs.writeFileSync(path.join(d, f), 'x');
+    const done = tidyShots(d, () => ({ ok: false, msg: 'Refused' }));
+    expect(done.moved).toBe(0);
+    expect(done.refused).toHaveLength(1);
   });
 });
 

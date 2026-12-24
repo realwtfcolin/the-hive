@@ -3,8 +3,8 @@
 import type { Box } from '../panes/honeycomb-layout';
 import type { View } from './scene';
 
-const FIT = 0.92; // share of the window the whole structure fills
-const OUT = 0.82; // the furthest zoom out, as a share of the fitted view
+const FIT = 0.97; // share of the window the whole hive fills
+const OUT = 0.9; // the furthest zoom out, as a share of the fitted view
 const MOST = 11; // the furthest zoom in: a tile about 220 px wide
 
 /** The view that shows a box, `pad` = the share of the window it may fill. */

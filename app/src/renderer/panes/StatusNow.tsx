@@ -1,5 +1,5 @@
 // "Status now", above the preview: a card for every working bee. A click moves the map to its file.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Icon } from '../design/icons';
 import { putBee } from '../honey/bee-art';
 import type { BeeKind } from '../honey/bee-kinds';
@@ -64,7 +64,7 @@ function Card({ row, onGo }: { row: StatusRow & { gone: boolean }; onGo: (rel: s
   );
 }
 
-export function StatusNow({ bees, onGo }: { bees: WorkingBee[]; onGo: (rel: string) => void }) {
+export function StatusNow({ bees, onGo, top }: { bees: WorkingBee[]; onGo: (rel: string) => void; top?: ReactNode }) {
   const [tick, setTick] = useState(0);
   const any = bees.length > 0;
   useEffect(() => {
@@ -77,11 +77,14 @@ export function StatusNow({ bees, onGo }: { bees: WorkingBee[]; onGo: (rel: stri
   return (
     <section className="status-now" aria-label="Status now">
       <h2 className="section-label">Status now {any && <span title={`${rows.length} working`}>{rows.length}</span>}</h2>
-      {shown.length ? (
-        <ul>{shown.map((r) => <Card key={r.id} row={r} onGo={onGo} />)}</ul>
-      ) : (
-        <p className="status-empty"><BeePicture kind="queen" /> The queen is waiting for the next task.</p>
-      )}
+      <div className="status-scroll">
+        {top}
+        {shown.length ? (
+          <ul>{shown.map((r) => <Card key={r.id} row={r} onGo={onGo} />)}</ul>
+        ) : (
+          <p className="status-empty"><BeePicture kind="queen" /> The queen is waiting for the next task.</p>
+        )}
+      </div>
     </section>
   );
 }

@@ -1,0 +1,23 @@
+/* V1.9.2: the honey code theme. Colours are in design/tokens.css and checked by scripts/contrast.mjs. */
+.md-pre.code-view {
+  color: var(--code-text);
+  border: var(--bw) solid var(--line);
+  background-color: var(--code-bg);
+  /* a faint comb */
+  background-image: radial-gradient(circle at 50% 50%, transparent 9px, rgba(232, 163, 23, 0.05) 10px, transparent 11px), radial-gradient(circle at 0 0, transparent 9px, rgba(232, 163, 23, 0.05) 10px, transparent 11px);
+  background-size: 22px 38px;
+  background-attachment: local;
+}
+.code-view code { font-family: inherit; }
+.code-view.is-numbered { counter-reset: line; }
+.code-view .cl { display: block; position: relative; padding-left: calc(var(--digits, 3) * 1ch + 1.5ch); counter-increment: line; }
+.code-view .cl::before { content: counter(line); position: absolute; left: 0; width: calc(var(--digits, 3) * 1ch); text-align: right; color: var(--code-line); user-select: none; }
+.tk-comment { color: var(--code-comment); font-style: italic; }
+.tk-string { color: var(--code-string); }
+.tk-number { color: var(--code-number); }
+.tk-keyword { color: var(--code-keyword); font-weight: 700; }
+.tk-function { color: var(--code-function); font-weight: 600; }
+.tk-type { color: var(--code-type); font-style: italic; font-weight: 600; }
+.tk-property { color: var(--code-property); }
+.tk-operator { color: var(--code-operator); }
+.tk-tag { color: var(--code-tag); font-weight: 700; }

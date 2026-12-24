@@ -2,7 +2,7 @@
 // section; colour = project, lighter = deeper. This file handles the pointer, the zoom targets and the legend; the drawing
 // is in ../honey (painter, scene, tile-art). The project list sits under the file tree (#legend-slot).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { QueenSuggests } from './QueenSuggests';
+import { QueenMark } from './QueenMark';
 import { createPortal } from 'react-dom';
 import type { TreeNode } from '../app/types';
 import { Icon } from '../design/icons';
@@ -21,6 +21,7 @@ import { fitView, zoomRange } from '../honey/limits';
 import { MapKey } from './MapKey';
 import { MapTools } from './MapTools';
 import type { HeldBee } from '../honey/bee-catch';
+import { detailFor } from '../honey/tile-details';
 import { useOnRefresh } from '../app/refresh';
 import { hoverTile, play } from '../sound/sound';
 import { BeeButtons, BeeCard } from './BeeCard';
@@ -36,7 +37,7 @@ interface Props {
   selectedRel: string | null;
   onOpen: (cell: HexCell) => void;
   onBees: (list: WorkingBee[]) => void; // for the "Status now" panel
-  seek: { rel: string } | null; // a file to move the map to; a new object each time
+  seek: { rel: string; open?: boolean } | null; // a file to move the map to; a new object each time
 }
 
 const READ_RS = 44; // clicking a section zooms in at least until its hexes have this radius (px), so names are readable
@@ -46,7 +47,9 @@ declare global {
     __hiveMapProbe?: () => { x: number; y: number; rel: string; comb: number; combSize: number } | null;
     __hiveMapBuild?: (rel: string) => void;
     __hiveMapIdle?: (on: boolean) => void;
+    __hiveMapCost?: (n: number, bare: boolean) => number;
     __hiveMapCarry?: (from: string, to: string) => void;
+    __hiveMapPath?: (n: number) => void;
     __hiveMapState?: () => { carrying: number;glowing: string[]; ringing: boolean; moving: boolean; twinkling: number; bees: unknown[]; queen: { sx: number; sy: number; watching: boolean; laying: boolean }; following: boolean; tiles: Record<string, [number, number]> } | null;
   }
 }
@@ -231,13 +234,19 @@ export function HoneycombMap({ root, projectId, heatOn, links, selectedRel, onOp
       },
     ));
     p.setFollow(snap);
-    const ro = new ResizeObserver(() => {
+    let held = false; // V1.8.3: a divider is being dragged: the canvases are only stretched until it is let go
+    const fitSize = (): void => {
+      if (document.documentElement.dataset.resizing) return void (held = true);
+      held = false;
       const atHome = !p.w || p.view.k <= p.home.k * 1.02;
       p.resize(el.clientWidth, el.clientHeight);
       const all = fitAll();
       if (atHome && p.picked < 0) p.show(all);
-    });
+    };
+    const ro = new ResizeObserver(fitSize);
     ro.observe(el);
+    const resized = (): void => void (held && fitSize());
+    window.addEventListener('hive:resized', resized);
     let on = true;
     void document.fonts.ready.then(() => {
       forgetLabels(); // measured with the fallback font until Inter is there
@@ -246,6 +255,7 @@ export function HoneycombMap({ root, projectId, heatOn, links, selectedRel, onOp
     return () => {
       on = false;
       ro.disconnect();
+      window.removeEventListener('hive:resized', resized);
       p.destroy();
       paint.current = null;
     };
@@ -295,28 +305,16 @@ export function HoneycombMap({ root, projectId, heatOn, links, selectedRel, onOp
   // A card of "Status now" was clicked: go to its file.
   useEffect(() => {
     const p = paint.current;
-    const cell = seek && map ? tileOf(map, seek.rel) : null;
+    const cell = seek && map ? map.cells[map.byRel.get(seek.rel) ?? -1] ?? tileOf(map, seek.rel) : null;
     if (!p || !cell) return;
     p.picked = p.project = -1;
     setLegendSel(-1);
     const [x, y] = cellXY(cell);
     goTo({ x, y, k: Math.max(p.aim.k, READ_RS / HEX_SIZE) });
+    if (seek!.open) live.current.onOpen(cell); // "Show me" of a suggestion also selects it
   }, [seek]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const painterNow = useCallback(() => paint.current, []);
-  /** "Show me" of a suggestion: go to the file (or the folder) it is about. */
-  const showRel = (rel: string): void => {
-    const m = live.current.map;
-    const p = paint.current;
-    const cell = m ? m.cells[m.byRel.get(rel) ?? -1] ?? tileOf(m, rel) : null;
-    if (!p || !cell) return;
-    p.picked = p.project = -1;
-    setLegendSel(-1);
-    const [x, y] = cellXY(cell);
-    goTo({ x, y, k: Math.max(p.aim.k, READ_RS / HEX_SIZE) });
-    live.current.onOpen(cell);
-  };
-
   // Escape clears the selection and zooms out; a probe lets the ui-smoke hover and click a real note hex.
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
@@ -338,10 +336,13 @@ export function HoneycombMap({ root, projectId, heatOn, links, selectedRel, onOp
     };
     window.__hiveMapBuild = (rel) => paint.current?.demoBuild(rel);
     window.__hiveMapIdle = (on) => paint.current?.demoIdle(on);
+    window.__hiveMapCost = (n, bare) => paint.current?.demoCost(n, bare) ?? 0;
     window.__hiveMapCarry = (from, to) => paint.current?.demoCarry(from, to);
+    window.__hiveMapPath = (n) => paint.current?.demoPath(n);
     window.__hiveMapState = () => {
       const m = live.current.map;
-      return m && paint.current ? { ...paint.current.state(), tiles: Object.fromEntries(m.cells.map((c) => [c.rel, [c.q, c.r]])) } : null;
+      const resting = m?.cells.filter((c) => c.rel.endsWith('.md') && detailFor(c.rel) === 5).map((c) => c.rel); // tiles with the still bee
+      return m && paint.current ? { ...paint.current.state(), resting, tiles: Object.fromEntries(m.cells.map((c) => [c.rel, [c.q, c.r]])) } : null;
     };
     return () => {
       window.removeEventListener('keydown', onKey);
@@ -350,6 +351,7 @@ export function HoneycombMap({ root, projectId, heatOn, links, selectedRel, onOp
       delete window.__hiveMapBuild;
       delete window.__hiveMapIdle;
       delete window.__hiveMapCarry;
+      delete window.__hiveMapPath;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -428,7 +430,7 @@ export function HoneycombMap({ root, projectId, heatOn, links, selectedRel, onOp
       <MapKey look={key} heatSince={heatOn && heat ? heat.since : null} />
       <BeeCount bees={bees} />
       <BeeButtons ids={bees.ids} onHold={(id) => paint.current?.holdBee(id)} />
-      <QueenSuggests projectId={projectId} painter={painterNow} onShow={showRel} />
+      <QueenMark painter={painterNow} />
       <BeeCard bee={held} w={paint.current?.w ?? 0} h={paint.current?.h ?? 0} />
       {slot && legend.length > 0 && createPortal(
         <div className={`hex-legend${heatOn ? ' is-cold' : ''}`} role="group" aria-label="Projects (click to zoom to one)">

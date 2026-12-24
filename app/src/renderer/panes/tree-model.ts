@@ -53,6 +53,32 @@ export function lookOf(row: Row, inMemory: boolean): Look {
   return { icon: 'file', color: 'var(--text-3)' };
 }
 
+// Ticks in the _to_delete box (V1.8.8). Only the top-most ticked items are kept: a ticked folder covers what is in it.
+export const covered = (ticks: ReadonlySet<string>, key: string): boolean => {
+  const parts = key.split('/');
+  return parts.some((_, i) => ticks.has(parts.slice(0, i + 1).join('/')));
+};
+
+export function toggleTick(ticks: ReadonlySet<string>, key: string): Set<string> {
+  const next = new Set(ticks);
+  if (next.delete(key) || covered(ticks, key)) return next; // inside a ticked folder: untick the folder instead
+  for (const k of next) if (k.startsWith(`${key}/`)) next.delete(k);
+  return next.add(key);
+}
+
+/** Every key under `node`, whether its folder is open or not. */
+export function keysUnder(node: TreeNode, key: string, out: Set<string> = new Set()): Set<string> {
+  for (const c of node.children ?? []) {
+    out.add(keyJoin(key, c.name));
+    keysUnder(c, keyJoin(key, c.name), out);
+  }
+  return out;
+}
+
+/** A ticked item that is gone drops the whole selection. */
+export const keepTicks = (ticks: Set<string>, present: ReadonlySet<string>): Set<string> =>
+  [...ticks].every((k) => present.has(k)) ? ticks : new Set();
+
 /** Keys of every folder down to `depth` levels, for the initial expanded state. */
 export function expandToDepth(root: TreeNode, depth: number): Set<string> {
   const out = new Set<string>();

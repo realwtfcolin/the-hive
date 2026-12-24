@@ -2,7 +2,7 @@
 .shell {
   height: 100%;
   display: grid;
-  grid-template-columns: minmax(230px, 286px) minmax(0, 1fr) minmax(270px, 336px);
+  grid-template-columns: var(--side-w, minmax(230px, 286px)) minmax(0, 1fr) var(--right-w, minmax(270px, 336px));
   grid-template-rows: 52px minmax(0, 1fr);
   grid-template-areas: 'bar bar bar' 'side centre preview';
   gap: 12px; padding: 12px;
@@ -101,6 +101,7 @@
 .stage { position: relative; flex: 1; min-height: 0; overflow: hidden; display: grid; place-items: center; }
 .honeycomb { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; touch-action: none; }
 .honeycomb:active { cursor: grabbing; }
+.honeycomb-under { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 /* Controls that float on the map */
 .view-toggle, .map-back, .stage-note, .map-tools { position: absolute; z-index: 1; background: #120c05; color: #d8cdb0; border: var(--bw) solid #57461f; border-radius: 12px; font-size: var(--fs-sm); font-weight: 500; }
 .view-toggle { z-index: 3; top: 14px; left: 14px; max-width: calc(100% - 28px); flex-wrap: wrap; display: flex; gap: 2px; padding: 3px; }
@@ -192,7 +193,18 @@
 .preview-actions { display: flex; flex-wrap: wrap; gap: var(--s2); margin-bottom: var(--s3); }
 .preview-actions .chip:disabled { opacity: 0.45; cursor: not-allowed; }
 .tree-delete { margin-left: auto; padding: 0 var(--s2); border: var(--bw) solid var(--line-strong); border-radius: var(--r-md); color: var(--text-2); font-size: var(--fs-xs); cursor: pointer; }
-.tree-delete:hover { border-color: var(--amber); color: var(--amber); }
+.tree-delete:hover { border-color: var(--coral); color: var(--coral); }
+.tree-delete.is-x { flex: none; width: 18px; height: 18px; padding: 0; display: grid; place-items: center; font-size: var(--fs-sm); line-height: 1; }
+.tree-tag + .tree-delete { margin-left: 0; }
+/* The _to_delete box: what is inside it is what gets deleted. It lies behind the rows and takes no clicks. */
+.trash-box { position: absolute; left: 3px; right: 3px; border: var(--bw) solid color-mix(in srgb, var(--coral) 55%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--coral) 9%, transparent); pointer-events: none; }
+.tree-wrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: clip; }
+.trash-bar { position: absolute; z-index: 1; left: 10px; right: 10px; display: flex; flex-wrap: wrap; align-content: center; align-items: center; gap: 4px; overflow: hidden; }
+.trash-bar button { height: 20px; padding: 0 var(--s2); border: var(--bw) solid var(--line-strong); border-radius: var(--r-md); background: transparent; color: var(--text-2); font: inherit; font-size: var(--fs-xs); cursor: pointer; }
+.trash-bar button:hover:not(:disabled), .trash-bar button[aria-pressed='true'] { border-color: var(--coral); color: var(--text); }
+.trash-bar button:disabled { opacity: 0.45; cursor: default; }
+.tree-tick { flex: none; width: 14px; height: 14px; display: grid; place-items: center; border: var(--bw) solid var(--line-strong); border-radius: 4px; font-size: 11px; line-height: 1; }
+.tree-tick.is-on { border-color: var(--coral); background: color-mix(in srgb, var(--coral) 30%, transparent); color: var(--text); }
 .map-delete { position: absolute; left: 50%; bottom: 56px; transform: translateX(-50%); z-index: 3; }
 .map-delete:empty { display: none; }
 .map-delete .chip { background: var(--bg-1); border-color: var(--line-strong); }
@@ -204,6 +216,11 @@
 .sens { filter: blur(3px); user-select: none; letter-spacing: 1px; }
 .preview-body { padding: var(--s3) var(--s4); }
 .preview-binary { display: grid; justify-items: center; text-align: center; gap: var(--s2); }
+.preview-picture p { margin: 0; overflow-wrap: anywhere; }
+.picture-fit { min-width: 0; max-width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
+.picture-fit img { display: block; max-width: 100%; max-height: 50vh; object-fit: contain; }
+.picture-large { max-width: 92vw; max-height: 92vh; text-align: center; }
+.picture-large img { display: block; max-width: 86vw; max-height: 78vh; margin: 0 auto var(--s3); object-fit: contain; }
 .md { font-size: var(--fs-sm); line-height: 1.55; overflow-wrap: anywhere; }
 .md p, .md ul, .md ol, .md blockquote { margin: 0 0 var(--s3); }
 .md ul, .md ol { padding-left: var(--s5); }
@@ -247,5 +264,6 @@
 .settings-row { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); font-size: var(--fs-sm); }
 .local-note { margin: 0; font-size: var(--fs-xs); color: var(--text-2); }
 .settings-row input { color-scheme: dark; accent-color: var(--amber); }
+.settings-row select { color-scheme: dark; font-family: inherit; }
 .palette-input, .palette-filters select { font-family: inherit; }
 [data-reduce-motion='true'] * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }

@@ -1,4 +1,4 @@
-// "Delete" for what lies inside _to_delete, and "Empty _to_delete" on the folder itself. Tree, map and preview only ASK
+// "Delete" for what lies inside _to_delete (one item or a ticked list), and "Delete all" on the folder itself. Tree, map and preview only ASK
 // (askDelete); the one confirm here names what goes, with Cancel as the default. Nothing outside _to_delete gets a button.
 import { useEffect, useRef, useState } from 'react';
 import type { DeleteOutcome, DeletePlan, ProjectRoot } from '../app/types';
@@ -9,13 +9,13 @@ const ROOT = '_to_delete';
 
 export const inTrash = (rel: string): boolean => rel.toLowerCase().startsWith(`${ROOT}/`);
 export const isTrashRoot = (rel: string): boolean => rel.toLowerCase() === ROOT;
-export const askDelete = (rel: string): void => void window.dispatchEvent(new CustomEvent(EVENT, { detail: rel }));
+export const askDelete = (rel: string | string[]): void => void window.dispatchEvent(new CustomEvent(EVENT, { detail: rel }));
 
 export function DeleteButton({ rel }: { rel: string }) {
   if (!inTrash(rel) && !isTrashRoot(rel)) return null;
   return (
     <button type="button" className="chip chip-delete" onClick={() => askDelete(rel)}>
-      {isTrashRoot(rel) ? 'Empty _to_delete' : 'Delete'}
+      {isTrashRoot(rel) ? 'Delete all' : 'Delete'}
     </button>
   );
 }
@@ -33,9 +33,9 @@ export function TrashConfirm({ project, onDeleted }: { project: ProjectRoot | nu
   useEffect(() => {
     const h = (e: Event): void => {
       if (project?.kind !== 'vault') return;
-      const rel = (e as CustomEvent<string>).detail;
+      const rel = (e as CustomEvent<string | string[]>).detail;
       setFailed(null);
-      window.hive.planDelete(project.id, isTrashRoot(rel) ? null : rel).then(setPlan).catch((err: unknown) => setPlan({ ok: false, error: String(err) }));
+      window.hive.planDelete(project.id, typeof rel === 'string' && isTrashRoot(rel) ? null : rel).then(setPlan).catch((err: unknown) => setPlan({ ok: false, error: String(err) }));
     };
     window.addEventListener(EVENT, h);
     return () => window.removeEventListener(EVENT, h);

@@ -33,6 +33,9 @@ for (const bg of ['hex-shallow', 'hex-deep', 'y-hive', 'y-network', 'y-clip', 'y
 for (const [n, min] of [[1, 1.4], [2, 2], [3, 3], [4, 4.5], [5, 4.5]]) checks.push([`heat-${n}`, 'heat-cold', min]);
 checks.push(['heat-ink', 'heat-cold', 4.5], ['heat-ink', 'heat-1', 4.5], ...[3, 4, 5].map((n) => ['hex-label', `heat-${n}`, 4.5]));
 
+// V1.9.2: every code colour is readable on the code background.
+for (const k of ['text', 'line', 'comment', 'string', 'number', 'keyword', 'function', 'type', 'property', 'operator', 'tag']) checks.push([`code-${k}`, 'code-bg', 4.5]);
+
 let failed = 0;
 console.log('Token contrast (WCAG 2.x):');
 for (const [fg, bg, min] of checks) {

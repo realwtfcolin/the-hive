@@ -46,7 +46,7 @@ export async function discoverProjects(env: NodeJS.ProcessEnv = process.env): Pr
   for (const p of extra) {
     if (await ro.exists(p)) out.push({ id: idOf(p), label: path.basename(p), rootPath: path.resolve(p), kind: 'folder' });
   }
-  const home = env.USERPROFILE || os.homedir();
+  const home = env.THE_HIVE_HOME || env.USERPROFILE || os.homedir(); // THE_HIVE_HOME: checks only
   const projectsDir = path.join(home, '.claude', 'projects');
   try {
     for (const d of await ro.readdir(projectsDir)) {

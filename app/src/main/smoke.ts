@@ -5,6 +5,7 @@ import { app, type BrowserWindow } from 'electron';
 import type { AppData } from './core/appdata';
 import { readFile } from './core/ro-fs';
 import { blocked } from './core/net-guard';
+import { driveMoves } from './smoke-moves';
 import { VERSION_LABEL } from './core/versions';
 
 const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
@@ -77,7 +78,7 @@ export function runSmoke(win: BrowserWindow, appData: AppData): void {
   // R5 fix: the smoke drives the pointer with synthetic input events. A REAL mouse resting over this window (the user's own, while the check runs) also hovers sections and
   // fought the test ("probe comb 2, pointer landed on comb 26", comb 26 already lit before the test moved anything). In smoke mode the window ignores the real mouse.
   win.setIgnoreMouseEvents(true);
-  win.webContents.once('did-finish-load', () => void drive(win, appData));
+  win.webContents.once('did-finish-load', () => void (process.env.THE_HIVE_MOVES === '1' ? driveMoves : drive)(win, appData));
 }
 
 /** V1.6.0: the cards of the bees, the queen and snap to action. Early in the check: after 45 seconds the made-up agents count as thinking. A change that
@@ -86,10 +87,10 @@ async function statusAndSnap(win: BrowserWindow, js: (code: string) => Promise<a
   const change = (path: string): void => win.webContents.send('changes:event', { kind: 'modified', path, time: Date.now(), source: 'live', diffAvailable: false });
   const snap = ".map-tools button[aria-pressed]";
   const state = async (): Promise<Record<string, unknown>> => {
-    const s = await js("(() => { const { following, bees, queen } = window.__hiveMapState(); const c = document.querySelector('canvas.honeycomb'); return { following, queen, bees: bees.filter((b) => !b.leaving), w: c.clientWidth, h: c.clientHeight, scale: Number(c.dataset.scale) }; })()");
+    const s = await js("(() => { const { following, places, queen } = window.__hiveMapState(); const c = document.querySelector('canvas.honeycomb'); return { following, queen, places, w: c.clientWidth, h: c.clientHeight, scale: Number(c.dataset.scale) }; })()");
     return {
-      following: s.following, scale: s.scale, queen: s.queen, inView: s.bees.length > 0 && s.bees.every((b: { sx: number; sy: number }) => b.sx > 0 && b.sy > 0 && b.sx < s.w && b.sy < s.h),
-      saved: await js("localStorage.getItem('hive.snap')"), pressed: await js(`document.querySelector('${snap}').getAttribute('aria-pressed')`),
+      following: s.following, scale: s.scale, queen: s.queen, inView: s.places.length > 0 && s.places.every((b: { sx: number; sy: number }) => b.sx > 0 && b.sy > 0 && b.sx < s.w && b.sy < s.h),
+      pressed: await js(`document.querySelector('${snap}').getAttribute('aria-pressed')`),
     };
   };
   change('Claude/Token Efficiency Rules.md');
@@ -114,7 +115,7 @@ async function statusAndSnap(win: BrowserWindow, js: (code: string) => Promise<a
   await js(`document.querySelector('${snap}').click()`);
   await wait(1300);
   let snapped = await state();
-  for (let i = 0; i < 10 && !snapped.inView; i++) { // live changes bring new bees that are still flying in
+  for (let i = 0; i < 35 && !snapped.inView; i++) { // a file made mid-run draws a close-up of up to 8 s first
     await wait(300);
     snapped = await state();
   }
@@ -146,6 +147,12 @@ async function statusAndSnap(win: BrowserWindow, js: (code: string) => Promise<a
   await js("document.querySelector('.map-tools [aria-label=\"Fit the whole hive in view\"]').click()");
   await wait(1200);
   await shot(`${VERSION_LABEL}-labels-far.png`);
+  for (const n of [1, 2, 3, 4]) { // V1.8.4: the queen's path round n places, drawn as a line
+    await js(`window.__hiveMapPath(${n})`);
+    await wait(300);
+    await shot(`${VERSION_LABEL}-queen-path-${n}.png`);
+  }
+  await js('window.__hiveMapPath(0)');
   await js('window.__hiveMapIdle(true)'); // as if nothing were worked on
   await js(`document.querySelector('${snap}').click()`);
   await wait(4500);
@@ -156,9 +163,11 @@ async function statusAndSnap(win: BrowserWindow, js: (code: string) => Promise<a
   await js('window.__hiveMapIdle(true)');
   await until(js, "!!document.querySelector('.queen-mark')");
   await wait(600);
-  const says = await js("(() => { const c = document.querySelector('.queen-says'); return { mark: !!document.querySelector('.queen-mark'), bubble: !!c && !c.classList.contains('is-folded'), text: c?.innerText.slice(0, 200) ?? '' }; })()");
-  await shot(`${VERSION_LABEL}-suggest-bubble.png`);
-  await js("document.querySelector('.queen-mark')?.click()");
+  await js("document.querySelector('.queen-mark')?.click()"); // V1.8.3: the marker focuses the card in the sidebar
+  await wait(200);
+  const says = await js("(() => { const c = document.querySelector('.status-now .needs-you'); return { mark: !!document.querySelector('.queen-mark'), card: !!c && document.activeElement === c, text: c?.innerText.slice(0, 200) ?? '' }; })()");
+  await shot(`${VERSION_LABEL}-suggest-card.png`);
+  await js("document.querySelector('.says-all')?.click()");
   await wait(300);
   const suggested = await js("document.querySelectorAll('.says-list li').length");
   await shot(`${VERSION_LABEL}-suggest-list.png`);
@@ -170,6 +179,18 @@ async function statusAndSnap(win: BrowserWindow, js: (code: string) => Promise<a
   await wait(200);
   await js("document.querySelector('.says-list .confirm-row .chip')?.click()");
   await js('window.__hiveMapIdle(false)');
+  // V1.8.7: a still bee beside a worker bee. After the idle checks, since this brings one more bee.
+  const resting: string = (await js('window.__hiveMapState().resting[0]')) ?? '';
+  if (resting) {
+    change(resting);
+    const card = JSON.stringify(`.status-card[title=${JSON.stringify(resting)}]`);
+    await until(js, `!!document.querySelector(${card})`);
+    await js(`document.querySelector(${card}).click()`);
+    await wait(2500); // the worker lands
+    for (let i = 0; i < 3; i++) await js("document.querySelector('.map-tools [aria-label^=\"Zoom in\"]')?.click()"); // close up, on the middle
+    await wait(1200);
+    await shot(`${VERSION_LABEL}-still-bee.png`);
+  }
   await js("document.querySelector('.map-tools [aria-label=\"Fit the whole hive in view\"]').click()");
   await wait(1200);
   await js("document.querySelector('canvas.honeycomb').dispatchEvent(new WheelEvent('wheel', { deltaY: -450, clientX: 700, clientY: 400, bubbles: true, cancelable: true }))");
@@ -177,7 +198,37 @@ async function statusAndSnap(win: BrowserWindow, js: (code: string) => Promise<a
   await shot(`${VERSION_LABEL}-labels-near.png`);
   await js("document.querySelector('.map-tools [aria-label=\"Fit the whole hive in view\"]').click()");
   await wait(1200);
-  return { carrying, carried, blinking, cards, share, queen,offFirst,snapped, byHand, went, building, built, laying, says, suggested, suggestLine };
+  // V1.8.3: widen the right pane and give "Status now" more height by keyboard, reveal a picture, then reset.
+  const key = (split: string, k: string): Promise<unknown> => js(`document.querySelector('.split-${split}').dispatchEvent(new KeyboardEvent('keydown', { key: '${k}', bubbles: true, shiftKey: true, cancelable: true }))`);
+  const rightWidth = "document.querySelector('.right').offsetWidth";
+  const widthBefore = await js(rightWidth);
+  await key('right', 'ArrowLeft');
+  await wait(100);
+  await key('status', 'ArrowDown');
+  await wait(400);
+  const widthAfter = await js(rightWidth);
+  await shot(`${VERSION_LABEL}-resized.png`);
+  await js(`window.__hiveOpen('Projects/The Hive/references/ui-smoke/${VERSION_LABEL}-sample.png')`);
+  await until(js, "!!document.querySelector('.preview-picture button')");
+  const unread = await js("!document.querySelector('.preview-picture img')");
+  await js("document.querySelector('.preview-picture .chip')?.click()");
+  await until(js, "(document.querySelector('.picture-fit img')?.naturalWidth ?? 0) > 0");
+  const picture = await js("(document.querySelector('.picture-fit img')?.naturalWidth ?? 0) > 0");
+  await shot(`${VERSION_LABEL}-picture.png`);
+  for (const s of ['right', 'status']) await js(`document.querySelector('.split-${s}').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
+  await wait(400);
+  const layout = { widthBefore, widthAfter, widthReset: await js(rightWidth), unread, picture };
+  // V1.9.2: the honey code theme on a TypeScript file, a stylesheet and the fenced blocks of a note.
+  const coloured: number[] = [];
+  for (const [name, rel] of [['ts', 'app/src/renderer/panes/sensitive.ts'], ['css', 'app/src/renderer/code/code.css'], ['md', 'references/ui-smoke/code-sample.md']]) {
+    await js(`window.__hiveOpen('Projects/The Hive/${rel}')`);
+    await until(js, `document.querySelector('.preview-title')?.innerText === '${rel.slice(rel.lastIndexOf('/') + 1)}' && !!document.querySelector('.code-view .cl')`);
+    await js("document.querySelector('.preview-body').scrollIntoView()");
+    await wait(300);
+    coloured.push(await js("document.querySelectorAll('.code-view [class^=tk-]').length"));
+    await shot(`${VERSION_LABEL}-code-${name}.png`);
+  }
+  return { coloured, resting, layout, carrying, carried, blinking, cards, share, queen,offFirst,snapped, byHand, went, building, built, laying, says, suggested, suggestLine };
 }
 
 /** V1.4.0: turn the wheel far out, use the fit button, open the heat map. */
@@ -211,9 +262,10 @@ async function beesAndPanels(win: BrowserWindow, js: (code: string) => Promise<a
   const card = await js("document.querySelector('.bee-card')?.innerText ?? ''");
   await shot(`${VERSION_LABEL}-bee-card.png`);
   await js('document.activeElement?.blur()');
-  await press('Context');
-  await wait(1500);
-  const cost = await js("document.querySelector('.panel-view')?.innerText.slice(0, 400) ?? ''");
+  await press('Usage');
+  await until(js, "document.querySelectorAll('.panel-group .place-1').length === 2"); // the session logs are read off the main thread
+  await wait(1800);
+  const cost = await js("document.querySelector('.panel-view')?.innerText.slice(0, 700) ?? ''");
   await js("document.querySelector('.place-1 button')?.click()");
   await wait(1200);
   const read = await js("document.querySelector('aside.preview .md-pre')?.innerText.length ?? 0");
@@ -221,7 +273,7 @@ async function beesAndPanels(win: BrowserWindow, js: (code: string) => Promise<a
   const places = await js("[...document.querySelectorAll('.panel-group')].map((g) => [g.querySelectorAll('.place').length, g.querySelectorAll('.runner').length])");
   await js("document.querySelectorAll('.panel-group')[1]?.scrollIntoView()");
   await wait(500);
-  await shot(`${VERSION_LABEL}-podium-when-used.png`);
+  await shot(`${VERSION_LABEL}-podium-monthly.png`);
   await js("{ const b = [...document.querySelectorAll('.ranking-more')].at(-1); b?.focus(); b?.click(); }");
   await wait(600);
   const more = await js("[document.querySelectorAll('.cost-more .cost-row').length, document.querySelector('.cost-more').contains(document.activeElement)]");
@@ -229,6 +281,9 @@ async function beesAndPanels(win: BrowserWindow, js: (code: string) => Promise<a
   await js("document.querySelector('.cost-more .chip').click()");
   await wait(200);
   const shut = await js("!document.querySelector('.cost-more') && document.activeElement.className.includes('ranking-more')");
+  await js("document.querySelector('.usage-used-toggle').click()");
+  await wait(300);
+  const whenUsed = await js("!!document.querySelector('.panel-group[aria-label=\"Only when used\"] .place-1')");
   await press('Problems');
   await until(js, "!!document.querySelector('.panel-group, .panel-none')"); // none = the vault has no problems now
   await wait(200);
@@ -240,7 +295,46 @@ async function beesAndPanels(win: BrowserWindow, js: (code: string) => Promise<a
   const refused = await js('window.hive.projects().then((l) => window.hive.queueFix((l.find((p) => p.kind === "vault") ?? l[0]).id, [], [])).then((r) => r.ok === false)');
   await press('Hexes');
   await wait(300);
-  return { card, cost, places, more, shut, read, problems, all, refused };
+  return { card, cost, places, more, shut, read, whenUsed, problems, all, refused };
+}
+
+/** V1.8.2: two moments of the living honey, and the CPU it costs: all of the app's processes, in percent of one core, with Animations off and full in turn. */
+async function honey(js: (code: string) => Promise<any>, shot: (name: string) => Promise<void>): Promise<Record<string, unknown>> { // eslint-disable-line @typescript-eslint/no-explicit-any
+  const set = (mode: string): Promise<unknown> => js(`document.documentElement.dataset.animations = '${mode}'`);
+  const state = (): Promise<unknown> => js("(() => { const c = document.querySelector('.honey-live'); return { mode: c?.dataset.mode, t: Number(c?.dataset.t), drops: Number(c?.dataset.drops) }; })()");
+  const seconds = (): Record<string, number> => {
+    const by: Record<string, number> = { all: 0 };
+    for (const p of app.getAppMetrics()) {
+      by[p.type] = (by[p.type] ?? 0) + (p.cpu.cumulativeCPUUsage ?? 0);
+      by.all += p.cpu.cumulativeCPUUsage ?? 0;
+    }
+    return by;
+  };
+  await js("document.querySelector('canvas.honeycomb').dispatchEvent(new PointerEvent('pointerout', { bubbles: true }))");
+  await wait(1500);
+  const runs: Record<string, Record<string, number>[]> = { off: [], full: [] };
+  for (const mode of ['off', 'full', 'off', 'full', 'off', 'full', 'off', 'full', 'off', 'full']) {
+    await set(mode);
+    await wait(700);
+    const [from, at] = [seconds(), Date.now()];
+    await wait(3000);
+    const to = seconds();
+    const s = (Date.now() - at) / 1000;
+    runs[mode].push(Object.fromEntries(Object.keys(to).map((k) => [k, Math.round(((to[k] - (from[k] ?? 0)) / s) * 1000) / 10])));
+  }
+  // the median of each, so that a file changing in the live vault during one run does not decide it
+  const cpu = Object.fromEntries(Object.entries(runs).map(([mode, list]) => [mode, Object.fromEntries(Object.keys(list[0]).map((k) => [k, list.map((r) => r[k] ?? 0).sort((a, b) => a - b)[Math.floor(list.length / 2)]]))]));
+  const first = await state();
+  await shot(`${VERSION_LABEL}-honey-a.png`);
+  await wait(2500);
+  await until(js, "Number(document.querySelector('.honey-live')?.dataset.drops) > 0"); // the second picture has a drop in the air
+  const second = await state();
+  await shot(`${VERSION_LABEL}-honey-b.png`);
+  await set('off');
+  await wait(300);
+  const off = await state();
+  await set('full');
+  return { cpu, first, second, off };
 }
 
 /** V1.7.1: the Delete buttons and the confirm. Never confirms (and checks cannot delete). An empty _to_delete shows "Nothing to delete". */
@@ -252,6 +346,22 @@ async function trashDelete(js: (code: string) => Promise<any>, shot: (name: stri
   await wait(600);
   const buttons = await js("({ tree: document.querySelectorAll('.tree-delete').length, preview: document.querySelector('aside.preview .chip-delete')?.textContent ?? '', map: document.querySelector('.map-delete .chip-delete')?.textContent ?? '' })");
   await shot(`${VERSION_LABEL}-delete-button.png`);
+  // V1.8.8: select mode and its confirm, which is always cancelled
+  await js("document.querySelector('.trash-bar button')?.click()");
+  await wait(200);
+  await js("document.querySelectorAll('.trash-bar button')[1]?.click()"); // Select all
+  await wait(200);
+  const select = await js("({ box: !!document.querySelector('.trash-box'), ticked: document.querySelectorAll('.tree-tick.is-on').length, go: document.querySelector('.trash-go')?.textContent ?? '' })");
+  await shot(`${VERSION_LABEL}-delete-select.png`);
+  if (await js("!!document.querySelector('.trash-go:not(:disabled)')")) {
+    await js("document.querySelector('.trash-go').click()");
+    await until(js, "!!document.querySelector('.confirm-delete')");
+    await wait(400);
+    await shot(`${VERSION_LABEL}-delete-selected-confirm.png`);
+    await js("document.querySelector('.confirm-delete .confirm-row .chip')?.click()");
+    await wait(200);
+  }
+  await js("document.querySelector('.trash-bar button')?.click()");
   await js("document.querySelector('aside.preview .chip-delete')?.click()");
   await until(js, "!!document.querySelector('.confirm-delete')");
   await wait(400);
@@ -259,7 +369,7 @@ async function trashDelete(js: (code: string) => Promise<any>, shot: (name: stri
   await shot(`${VERSION_LABEL}-delete-confirm.png`);
   await js("document.querySelector('.confirm-delete .confirm-row .chip')?.click()");
   await wait(200);
-  return { buttons, confirm, shut: await js("!document.querySelector('.confirm-delete')") };
+  return { buttons, select, confirm, shut: await js("!document.querySelector('.confirm-delete')") };
 }
 
 /** V1.5.1: refresh by button and F5 without reloading the window, full screen by F11 and button. */
@@ -296,6 +406,48 @@ async function topBar(win: BrowserWindow, js: (code: string) => Promise<any>, sh
   return { dashboard, restart: await js("!!document.querySelector('.restart-btn')"), escaped, busy, byButton, cleared, byKey, off, on, same: await js('window.__same === true') };
 }
 
+/** V1.9.0: the hive far, mid and near, in both views, windowed and full screen; and what a picture costs with and without it. */
+async function hiveViews(win: BrowserWindow, js: (code: string) => Promise<any>, shot: (name: string) => Promise<void>): Promise<Record<string, unknown>> { // eslint-disable-line @typescript-eslint/no-explicit-any
+  const press = (label: string): Promise<unknown> => js(`[...document.querySelectorAll('.map-tools button, .view-toggle button')].find((b) => (b.ariaLabel ?? b.textContent) === '${label}').click()`);
+  const wheel = (delta: number, turns: number): Promise<unknown> => js(`{ const c = document.querySelector('canvas.honeycomb'); const r = c.getBoundingClientRect(); for (let i = 0; i < ${turns}; i++) c.dispatchEvent(new WheelEvent('wheel', { deltaY: ${delta}, clientX: r.left + r.width * 0.15, clientY: r.top + r.height / 2, bubbles: true, cancelable: true })); }`);
+  const views = async (size: string): Promise<void> => {
+    for (const view of ['Hexes', 'Heat map']) {
+      const name = `${VERSION_LABEL}-hive-${size}-${view === 'Hexes' ? 'hexes' : 'heat'}`;
+      await press(view);
+      await press('Fit the whole hive in view');
+      await wait(1500);
+      await shot(`${name}-mid.png`);
+      await wheel(400, 60);
+      await wait(700);
+      await shot(`${name}-far.png`);
+      await press('Fit the whole hive in view');
+      await wait(1000);
+      await wheel(-100, 6);
+      await wait(700);
+      await shot(`${name}-near.png`);
+    }
+    await press('Hexes');
+    await press('Fit the whole hive in view');
+    await wait(1200);
+  };
+  win.setFullScreen(false);
+  win.unmaximize();
+  win.setSize(1200, 760);
+  await wait(1500);
+  await views('small');
+  const cost = async (bare: boolean): Promise<number> => Number((await js(`window.__hiveMapCost(60, ${bare})`)).toFixed(2));
+  const before = await cost(true);
+  const after = await cost(false);
+  win.setFullScreen(true);
+  await wait(1500);
+  await views('full');
+  const fullAfter = await cost(false);
+  const fullBefore = await cost(true);
+  win.setFullScreen(false);
+  await wait(800);
+  return { frameMs: { before, after }, fullScreenFrameMs: { before: fullBefore, after: fullAfter } };
+}
+
 async function drive(win: BrowserWindow, appData: AppData): Promise<void> {
   const js = (code: string): Promise<any> => // eslint-disable-line @typescript-eslint/no-explicit-any
     win.webContents.executeJavaScript(code).catch((e: unknown) => {
@@ -319,8 +471,13 @@ async function drive(win: BrowserWindow, appData: AppData): Promise<void> {
     const before = await js(MAP_STATE);
     const legend = JSON.parse(await js(LEGEND));
     const bees = await js("document.querySelector('.bee-count.on')?.innerText.trim() ?? ''");
+    // V1.8.1: snap to action is on at start. The checks below look at the whole hive, so it is switched off first.
+    const snapAtStart = await js("document.querySelector('.map-tools button[aria-pressed]').getAttribute('aria-pressed') === 'true' && window.__hiveMapState().following");
+    await js("document.querySelector('.map-tools button[aria-pressed]').click()");
+    await js(`document.querySelector('.map-tools [aria-label="Fit the whole hive in view"]').click()`);
+    await wait(1200);
     await shot(`${VERSION_LABEL}-honeycomb-whole.png`);
-    const v16 = await statusAndSnap(win, js, shot);
+    const v16 = { ...(await statusAndSnap(win, js, shot)), snapAtStart };
     let probe = await js('window.__hiveMapProbe ? window.__hiveMapProbe() : null');
     let hovered = null;
     let left = null;
@@ -375,8 +532,10 @@ async function drive(win: BrowserWindow, appData: AppData): Promise<void> {
       treeAfterEsc = await js(TREE_ROWS);
     }
     result.r12 = { v16, v14: await zoomAndHeat(js, shot), v15: await beesAndPanels(win, js, shot), tabsBar, before, legend, bees, probe, hovered, after, left, preview, out, escVia, treeRows: JSON.parse(treeBefore).length, treeSameAfterClick: treeBefore === treeAfterClick, treeSameAfterEsc: treeBefore === treeAfterEsc };
+    result.v182 = await honey(js, shot);
     result.v171 = await trashDelete(js, shot);
     result.v151 = await topBar(win, js, shot);
+    result.v190 = await hiveViews(win, js, shot);
     result.r11 = await accessibility(win, js);
     result.blocked = blocked.length;
   } catch (err) {

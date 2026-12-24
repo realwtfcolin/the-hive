@@ -1,10 +1,22 @@
 /* The right column: "Status now" above the preview. */
-.right { grid-area: preview; display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; }
+.right { grid-area: preview; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+/* V1.8.3: the dividers lie in the 12 px gaps */
+.split { z-index: 3; flex: none; touch-action: none; border-radius: 4px; }
+.split:hover, .split:focus-visible, [data-resizing] .split:active { background: var(--amber); outline: none; }
+.split-side, .split-right { width: 8px; align-self: stretch; cursor: col-resize; }
+.split-side { grid-area: side; justify-self: end; margin-right: -10px; }
+.split-right { grid-area: preview; justify-self: start; margin-left: -10px; }
+.split-status { height: 8px; margin: 2px 0; cursor: row-resize; }
+.shell[data-split] .status-now { height: var(--status-h); max-height: none; }
+[data-resizing] { user-select: none; cursor: col-resize; }
+[data-resizing='status'] { cursor: row-resize; }
+[data-resizing] .centre canvas { object-fit: cover; } /* stretched while dragging, redrawn when let go */
+.status-scroll { flex: 0 1 auto; min-height: 0; overflow: auto; }
 .right > .preview { flex: 1; }
 .status-now { flex: none; display: flex; flex-direction: column; max-height: 40%; min-height: 0; background: var(--bg-1); border: var(--bw) solid var(--line); border-radius: var(--r-lg); overflow: hidden; }
 .status-now h2 { flex: none; justify-content: space-between; padding: var(--s3) var(--s4) var(--s2); }
 .status-now h2 span { color: var(--text); font-variant-numeric: tabular-nums; }
-.status-now ul { display: grid; gap: var(--s2); min-height: 0; margin: 0; padding: 0 var(--s3) var(--s3); overflow: auto; list-style: none; }
+.status-now ul { display: grid; gap: var(--s2); margin: 0; padding: 0 var(--s3) var(--s3); list-style: none; }
 .status-now canvas { flex: none; width: 40px; height: 40px; }
 .status-card, .status-empty { display: flex; align-items: center; gap: var(--s3); min-height: 64px; }
 .status-card { width: 100%; padding: var(--s2) var(--s3); border: var(--bw) solid var(--line); border-radius: var(--r-md); background: var(--bg-2); color: var(--text); font: inherit; font-size: var(--fs-sm); line-height: 1.35; text-align: left; cursor: pointer; transition: background var(--dur) var(--ease); }

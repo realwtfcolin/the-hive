@@ -1,5 +1,7 @@
 // Renders md.ts nodes as React elements. Only elements built here reach the DOM; note text is always escaped by React.
 import { Fragment } from 'react';
+import { CodeView } from '../code/CodeView';
+import { langForFence } from '../code/highlight';
 import { parseBlocks, type Block, type Inline } from './md';
 import { Redact } from './Redact';
 
@@ -68,8 +70,10 @@ function Blocks({ bs, p }: { bs: Block[]; p: MdProps }) {
           }
           case 'quote':
             return <blockquote key={i}><Blocks bs={b.c} p={p} /></blockquote>;
-          case 'code':
-            return <pre key={i} className="md-pre"><code><Redact text={b.v} fileKey={p.fromRel} /></code></pre>;
+          case 'code': {
+            const lang = langForFence(b.lang);
+            return lang ? <CodeView key={i} text={b.v} lang={lang} fileKey={p.fromRel} /> : <pre key={i} className="md-pre"><code><Redact text={b.v} fileKey={p.fromRel} /></code></pre>;
+          }
           case 'hr':
             return <hr key={i} />;
         }

@@ -54,6 +54,7 @@ export interface DiffLine {
 /** One change on disk; it shows on the map (mirrors main/changes.ts ChangeItem). */
 export interface ChangeItem {
   kind: 'created' | 'modified' | 'deleted' | 'renamed';
+  twin?: boolean; // created: may be the first half of a move
   path: string;
   from?: string;
   size?: number;
@@ -138,11 +139,13 @@ export interface DeletePlan { ok: boolean; token?: string; items?: DeleteTarget[
 
 declare global {
   interface Window {
+    __hiveOpen?: (rel: string) => void; // for the ui-smoke
     hive: {
       info: () => Promise<AppInfo>;
       projects: () => Promise<ProjectRoot[]>;
       listTree: (projectId: string) => Promise<TreeResult>;
       readPreview: (projectId: string, rel: string) => Promise<PreviewData>;
+      readPicture: (projectId: string, rel: string) => Promise<{ url?: string; error?: string }>;
       startChanges: (projectId: string) => Promise<ChangeItem[]>;
       heat: (projectId: string) => Promise<HeatData>;
       problems: (projectId: string) => Promise<{ items: ProblemItem[]; most: number; canQueue: boolean }>;
@@ -152,6 +155,7 @@ declare global {
       planSuggestion: (projectId: string, key: string) => Promise<{ ok: boolean; lines?: string[]; error?: string }>;
       queueSuggestion: (projectId: string, key: string, lines: string[]) => Promise<{ ok: boolean; error?: string }>;
       cost: (projectId: string) => Promise<CostReport>;
+      usage: () => Promise<import('../../main/core/usage').UsageReport>;
       readCost: (id: string) => Promise<{ text: string; truncated: boolean }>;
       buildSearch: (projectId: string) => Promise<{ files: number; orphans: number; ms: number }>;
       search: (projectId: string, q: string, filters: SearchFilters, sort: string) => Promise<SearchHit[]>;
@@ -168,7 +172,7 @@ declare global {
       openDashboard: () => Promise<{ ok: boolean; error?: string }>;
       onRefreshKey: (cb: () => void) => () => void;
       openFile: (projectId: string, rel: string, mode: 'open' | 'reveal') => Promise<string>;
-      planDelete: (projectId: string, rel: string | null) => Promise<DeletePlan>; // null = everything inside _to_delete
+      planDelete: (projectId: string, rel: string | string[] | null) => Promise<DeletePlan>; // null = everything inside _to_delete
       runDelete: (token: string) => Promise<{ ok: boolean; results?: DeleteOutcome[]; error?: string }>;
     };
   }

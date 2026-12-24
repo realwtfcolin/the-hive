@@ -58,18 +58,9 @@ export function queenView(q: { x: number; y: number }, view: View, bounds: Box, 
   return { x: view.x + dx * pan, y: view.y + dy * pan, k: near ? view.k : view.k * Math.exp(Math.log(k / view.k) * by) };
 }
 
-const KEY = 'hive.snap';
-export const savedSnap = (): boolean => {
-  try {
-    return localStorage.getItem(KEY) === 'on';
-  } catch {
-    return false;
-  }
-};
+// Snap to action is on whenever the app opens. Switching it off lasts until the app is closed, so it is kept in memory only.
+let snapOn = true;
+export const savedSnap = (): boolean => snapOn;
 export const saveSnap = (on: boolean): void => {
-  try {
-    localStorage.setItem(KEY, on ? 'on' : 'off');
-  } catch {
-    /* storage unavailable: it still works for this session */
-  }
+  snapOn = on;
 };

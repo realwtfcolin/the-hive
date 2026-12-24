@@ -1,5 +1,5 @@
 // V1.6.0: the "Status now" list, which bee each kind gets, the queen's place, and snap to action.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { AgentWork } from '../../src/renderer/app/types';
 import { BEE_NAMES, beeName, crownFor, kindOf } from '../../src/renderer/honey/bee-kinds';
 import { Builds, WAIT_MS } from '../../src/renderer/honey/build';
@@ -280,6 +280,33 @@ describe('the queen builds new cells', () => {
     expect(b.progress('a.md', arrive + 1700)).toBe(null);
   });
 
+  it('sits in the middle of the tile and spins faster until the cell is full, then eases out', () => {
+    const b = new Builds();
+    const q = new Queen();
+    const view = { x: 0, y: 0, k: 1 };
+    const empty = { cells: [], byRel: new Map() } as never;
+    b.note(made('a.md'), 0);
+    b.appeared([at('a.md', 100)], 0);
+    const turns: number[] = [];
+    let last = NaN;
+    let t = 0;
+    for (; t < 4000; t += 100) {
+      const job = b.step(t, q, 1);
+      if (!job) break;
+      q.step(empty, [], view, 800, 600, t, 100, false, false, job);
+      if (job.turned > 0) {
+        expect([q.x, q.y]).toEqual([100, 0]);
+        turns.push(q.angle - last);
+        last = q.angle;
+      }
+    }
+    const steps = turns.slice(1);
+    expect(steps.length).toBeGreaterThan(8);
+    steps.slice(1).forEach((d, i) => expect(d).toBeGreaterThan(steps[i]));
+    q.step(empty, [cell('a/x1.md')], view, 800, 600, t, 33, false, false);
+    expect(q.angle).toBeGreaterThan(last); // still turning the same way
+  });
+
   it('makes one visit for a burst, to the largest group, all done within 2.5 seconds', () => {
     const b = new Builds();
     const cells = [...Array.from({ length: 30 }, (_, i) => at(`n${i}.md`, i)), at('alone.md', 900)];
@@ -306,6 +333,14 @@ describe('the queen builds new cells', () => {
 });
 
 describe('snap to action', () => {
+  it('is on at every start, also after it was switched off', async () => {
+    const first = await import('../../src/renderer/honey/snap');
+    first.saveSnap(false);
+    expect(first.savedSnap()).toBe(false); // off for as long as the app stays open
+    vi.resetModules(); // the app is opened again
+    expect((await import('../../src/renderer/honey/snap')).savedSnap()).toBe(true);
+  });
+
   it('fits every place with room around it, inside the zoom limits', () => {
     const cells = ['a/x1.md', 'b/y5.md', 'a/x40.md'].map(cell);
     const v = fitPlaces(cells, bounds, W, H);

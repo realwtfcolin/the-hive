@@ -9,11 +9,11 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useDialogSound();
   useEffect(() => {
-    ref.current?.querySelector<HTMLElement>('input,button')?.focus();
+    ref.current?.querySelector<HTMLElement>('input,select,button')?.focus();
     const h = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') onClose();
       if (e.key === 'Tab' && ref.current) {
-        const f = Array.from(ref.current.querySelectorAll<HTMLElement>('input,button'));
+        const f = Array.from(ref.current.querySelectorAll<HTMLElement>('input,select,button'));
         const first = f[0];
         const last = f[f.length - 1];
         if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
@@ -39,6 +39,14 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
         <label className="settings-row">
           <span>Reduce motion</span>
           <input type="checkbox" checked={s.reduceMotion} onChange={(e) => update({ reduceMotion: e.target.checked })} />
+        </label>
+        <label className="settings-row">
+          <span>Animations</span>
+          <select value={s.animations} onChange={(e) => update({ animations: e.target.value as S['animations'] })}>
+            <option value="full">Full</option>
+            <option value="light">Light (top drips only)</option>
+            <option value="off">Off</option>
+          </select>
         </label>
         <label className="settings-row">
           <span>Queen messages</span>

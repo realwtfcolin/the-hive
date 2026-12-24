@@ -1,5 +1,5 @@
 // The hive behind the map: golden-brown light and an old comb whose cells are empty, full of honey or capped with wax.
-// It moves slower than the tiles, so it sits deeper. Honey runs down from the top edge (drips.ts).
+// It moves slower than the tiles, so it sits deeper. The moving honey lies on its own layer above it (honey-layer.ts).
 import { bevel, hexTrace, random, sideLight, TAU } from './ink';
 
 const R = 46; // cell radius on screen
@@ -89,6 +89,26 @@ function combPattern(): HTMLCanvasElement {
   return c;
 }
 
+export interface CombView { w: number; h: number; dx: number; dy: number; zoom: number }
+export interface HoneyCell { col: number; row: number; x: number; y: number; r: number; level: number }
+const combScale = (zoom: number): number => Math.max(0.6, 1 + Math.log(Math.max(0.1, zoom)) * 0.16);
+
+/** The comb cells with honey in them that are on screen (the pattern repeats; same numbers as combPattern). */
+export function honeyCells({ w, h, dx, dy, zoom }: CombView): HoneyCell[] {
+  const s = combScale(zoom);
+  const [ox, oy, cw, ch] = [w / 2 - dx * 0.5, h / 2 - dy * 0.5, (W / NX) * s, 1.5 * R * s];
+  const cells: HoneyCell[] = [];
+  for (let row = Math.floor(-oy / ch); row <= Math.ceil((h - oy) / ch); row++) {
+    for (let col = Math.floor(-ox / cw) - 1; col <= Math.ceil((w - ox) / cw); col++) {
+      const rand = random((((col % NX) + NX) % NX + (((row % NY) + NY) % NY) * NX) * 977 + 11);
+      const v = rand();
+      if (v <= 0.62) continue;
+      cells.push({ col, row, x: ox + (col + (((row % 2) + 2) % 2) / 2) * cw, y: oy + row * ch, r: R * s, level: v > 0.8 ? 0.95 : 0.3 + rand() * 0.35 });
+    }
+  }
+  return cells;
+}
+
 /** (dx, dy) = how far the map is panned, in px at the whole-vault zoom; zoom = zoom relative to the whole vault. */
 export function drawBackground(g: Ctx, w: number, h: number, dx: number, dy: number, zoom: number): void {
   const light = (stops: Array<[number, string]>): void => {
@@ -100,7 +120,7 @@ export function drawBackground(g: Ctx, w: number, h: number, dx: number, dy: num
   light([[0, '#6a470d'], [0.55, '#3f280a'], [1, '#1a1004']]);
   pattern ??= combPattern();
   const p = g.createPattern(pattern, 'repeat')!;
-  const z = Math.max(0.6, 1 + Math.log(Math.max(0.1, zoom)) * 0.16) / SCALE;
+  const z = combScale(zoom) / SCALE;
   p.setTransform(new DOMMatrix().translate(w / 2 - dx * 0.5, h / 2 - dy * 0.5).scale(z));
   g.fillStyle = p;
   g.fillRect(0, 0, w, h);

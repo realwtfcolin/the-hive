@@ -20,4 +20,5 @@ This folder stores history that Claude can look back at. Nothing here is a to-do
 - [[Tweaks Rounds Archive 2026-12-21]]: finished rounds moved out of TWEAKS.md by queue-archive.mjs.
 - [[Tweaks Rounds Archive 2026-12-22]]: finished rounds moved out of TWEAKS.md by queue-archive.mjs.
 - [[Tweaks Done Archive 2026-12-23]]: 9 older Done items from TWEAKS.md.
+- [[Tweaks Done Archive 2026-12-23 2]]: 12 older Done items from TWEAKS.md.
 - [[Tweaks Rounds Archive 2026-12-23]]: finished rounds moved out of TWEAKS.md by queue-archive.mjs.

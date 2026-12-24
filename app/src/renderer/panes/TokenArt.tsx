@@ -1,9 +1,10 @@
-// The token artwork of the podium, drawn in code: a pile, two bags before a big pile, and a mountain; and the little stacks of
-// the panels below. The coins carry the hexagon of the hive.
-import { heightAt, pile, type Coin, type Peak } from './token-piles';
+// The token artwork of the podium, drawn in code: the treasure (TokenChest.tsx), two bags before a big pile, one bag before a
+// pile; and the small piles and stacks of the panels below. The coins carry the hexagon of the hive.
+import { TokenChest } from './TokenChest';
+import { heightAt, loose, pile, pyramid, type Coin, type Peak } from './token-piles';
 
-const LINE = '#4a2902';
-const hexagon = (r: number, ry = r): string => Array.from({ length: 6 }, (_, i) => `${(r * Math.sin((i * Math.PI) / 3)).toFixed(2)},${(-ry * Math.cos((i * Math.PI) / 3)).toFixed(2)}`).join(' ');
+export const LINE = '#4a2902';
+export const hexagon =(r: number, ry = r): string => Array.from({ length: 6 }, (_, i) => `${(r * Math.sin((i * Math.PI) / 3)).toFixed(2)},${(-ry * Math.cos((i * Math.PI) / 3)).toFixed(2)}`).join(' ');
 const SHADES = [['#fff0a8', '#f7bf2e', '#b06a0c'], ['#ffe07a', '#f0a51a', '#9c5a08'], ['#f8c14a', '#d98a10', '#7f4705']];
 
 /** Shapes that all the art shares; once per page. */
@@ -16,6 +17,12 @@ export function TokenDefs() {
         ))}
         <linearGradient id="tok-sack" x1="0" y1="0" x2="1" y2="0.35"><stop offset="0" stopColor="#d9a863" /><stop offset="0.5" stopColor="#b57b38" /><stop offset="1" stopColor="#7a4a1a" /></linearGradient>
         <linearGradient id="tok-heap" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#c37a0e" /><stop offset="1" stopColor="#5e3405" /></linearGradient>
+        <linearGradient id="tok-gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff0a8" /><stop offset="0.45" stopColor="#f0a51a" /><stop offset="1" stopColor="#9c5a08" /></linearGradient>
+        <linearGradient id="tok-band" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#ffd95e" /><stop offset="1" stopColor="#d8920f" /></linearGradient>
+        <linearGradient id="tok-wood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#8a4f1c" /><stop offset="1" stopColor="#4a2408" /></linearGradient>
+        {[116, 96].map((r) => (
+          <radialGradient key={r} id={`tok-ray${r}`} gradientUnits="userSpaceOnUse" cx="0" cy="-116" r={r}><stop offset="0" stopColor="#ffd15c" stopOpacity="0.3" /><stop offset="1" stopColor="#ffd15c" stopOpacity="0" /></radialGradient>
+        ))}
         {SHADES.map(([, , side], i) => (
           <g key={i} id={`tok-flat${i}`}>
             <path d="M-13 0v4.6a13 5.8 0 0 0 26 0V0Z" fill={side} stroke={LINE} strokeWidth="0.9" />
@@ -39,7 +46,7 @@ export function TokenDefs() {
   );
 }
 
-function Coins({ coins, wait = 0 }: { coins: Coin[]; wait?: number }) {
+export function Coins({ coins, wait = 0 }: { coins: Coin[]; wait?: number }) {
   return (
     <>
       {coins.map((c, i) => (
@@ -52,14 +59,14 @@ function Coins({ coins, wait = 0 }: { coins: Coin[]; wait?: number }) {
 }
 
 /** The dark inside of a heap, so that no gap shows between its coins. */
-function Heap({ peaks }: { peaks: Peak[] }) {
+export function Heap({ peaks }: { peaks: Peak[] }) {
   const [a, b] = [Math.min(...peaks.map((p) => p.x - p.half)), Math.max(...peaks.map((p) => p.x + p.half))];
   let d = `M${a} 4`;
   for (let x = a; x <= b; x += 6) d += `L${x} ${(4 - heightAt(peaks, x) * 0.97).toFixed(1)}`;
   return <path className="heap-in" d={`${d}L${b} 4Z`} fill="url(#tok-heap)" />;
 }
 
-function Bag({ x, size, wait }: { x: number; size: number; wait: number }) {
+export function Bag({ x, size, wait }: { x: number; size: number; wait: number }) {
   return (
     <g transform={`translate(${x} 5) scale(${size})`}>
       <g className="bag-in" style={{ animationDelay: `${wait}ms` }}>
@@ -76,28 +83,34 @@ function Bag({ x, size, wait }: { x: number; size: number; wait: number }) {
   );
 }
 
-const PILE: Peak[] = [{ x: 0, h: 47, half: 72 }];
+const PILE: Peak[] = [{ x: -22, h: 64, half: 76 }, { x: 40, h: 30, half: 56 }];
 const BIG: Peak[] = [{ x: -4, h: 124, half: 100 }, { x: 58, h: 76, half: 60 }];
-const MOUNTAIN: Peak[] = [{ x: 0, h: 176, half: 118 }, { x: -78, h: 92, half: 74 }, { x: 80, h: 108, half: 76 }];
-const [PILE_COINS, BIG_COINS, MOUNTAIN_COINS] = [pile(PILE, 3), pile(BIG, 22), pile(MOUNTAIN, 101)];
-const loose = (list: Array<[number, number, number, boolean?]>): Coin[] => list.map(([x, y, tilt, face], i) => ({ x, y, tilt, shade: (i % 3) as 0 | 1 | 2, face: !!face, row: 0 }));
+const [PILE_COINS, BIG_COINS] = [pile(PILE, 3), pile(BIG, 22)];
 const FRONT = loose([[-52, 9, 6], [2, 10, -8], [48, 9, 9], [12, 4, -20, true], [96, 6, 4]]);
-const FOOT = loose([[-132, 8, 7], [-96, 10, -5], [-40, 11, 4], [18, 10, -9], [70, 11, 6], [134, 8, -6], [-70, 3, 14, true], [104, 4, -18, true]]);
+const THIRD = loose([[-72, 8, 6], [-20, 10, -6], [70, 9, 8], [-44, 3, 16, true]]);
+// places 4, 5 and 6; number 4 has one coin leaning at its right foot
+const SMALL = {
+  4: { box: '-49 -32 98 46', coins: [...pyramid([5, 4, 3, 2]), ...loose([[30, -1, 14, true]])] },
+  5: { box: '-41 -24 82 36', coins: pyramid([4, 3, 2]) },
+  6: { box: '-33 -16 66 28', coins: pyramid([3, 2, 1]) },
+};
 
-const Sparkle = ({ x, y, r }: { x: number; y: number; r: number }) => (
+export const Sparkle =({ x, y, r }: { x: number; y: number; r: number }) => (
   <path className="sparkle-in" d={`M${x} ${y - r}Q${x} ${y} ${x + r} ${y}Q${x} ${y} ${x} ${y + r}Q${x} ${y} ${x - r} ${y}Q${x} ${y} ${x} ${y - r}Z`} fill="#fff6d2" />
 );
 
-/** 1 = a mountain, 2 = two bags before a big pile, 3 = a pile. */
+/** A small pile, for places 4 to 6. */
+export function TokenPile({ place }: { place: 4 | 5 | 6 }) {
+  return (
+    <svg className={`token-pile token-pile-${place}`} viewBox={SMALL[place].box} aria-hidden="true">
+      <Coins coins={SMALL[place].coins} />
+    </svg>
+  );
+}
+
+/** 1 = a treasure chest with a crown, 2 = two bags before a big pile, 3 = one bag before a pile. */
 export function TokenArt({ place }: { place: 1 | 2 | 3 }) {
-  if (place === 1) {
-    return (
-      <svg className="token-art" viewBox="-160 -192 320 210" aria-hidden="true">
-        <Heap peaks={MOUNTAIN} /><Coins coins={MOUNTAIN_COINS} /><Coins coins={FOOT} />
-        <Sparkle x={-22} y={-128} r={11} /><Sparkle x={74} y={-84} r={8} /><Sparkle x={-86} y={-58} r={7} />
-      </svg>
-    );
-  }
+  if (place === 1) return <TokenChest />;
   if (place === 2) {
     return (
       <svg className="token-art" viewBox="-122 -142 244 160" aria-hidden="true">
@@ -107,8 +120,8 @@ export function TokenArt({ place }: { place: 1 | 2 | 3 }) {
     );
   }
   return (
-    <svg className="token-art" viewBox="-100 -66 200 82" aria-hidden="true">
-      <Heap peaks={PILE} /><Coins coins={PILE_COINS} /><Coins coins={loose([[-80, 8, 6], [-34, 10, -6], [22, 9, 8], [82, 7, -5], [44, 3, 16, true]])} />
+    <svg className="token-art" viewBox="-100 -90 200 108" aria-hidden="true">
+      <Heap peaks={PILE} /><Coins coins={PILE_COINS} /><Bag x={34} size={1.12} wait={420} /><Coins coins={THIRD} wait={540} />
     </svg>
   );
 }

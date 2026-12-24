@@ -32,7 +32,7 @@ export function classifyPath(p: string): SourceKind | null {
 
 export async function discoverSources(env: NodeJS.ProcessEnv = process.env): Promise<Source[]> {
   const out: Source[] = [];
-  const home = env.USERPROFILE || os.homedir();
+  const home = env.THE_HIVE_HOME || env.USERPROFILE || os.homedir(); // THE_HIVE_HOME: checks only
   const claude = path.join(home, '.claude');
   const add = async (kind: SourceKind, label: string, p: string, project: string): Promise<void> => {
     try {

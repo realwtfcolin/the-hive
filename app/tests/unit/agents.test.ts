@@ -6,6 +6,7 @@ import * as path from 'node:path';
 import { AgentWatch, isTranscript, type AgentWork } from '../../src/main/agents';
 import { inShell, isWorking, newLog, relIn, takeLine } from '../../src/main/core/agent-log';
 import { Swarm, tileOf } from '../../src/renderer/honey/swarm';
+import { Drifters } from '../../src/renderer/honey/bee-art';
 import { buildHoneycomb, cellXY } from '../../src/renderer/panes/honeycomb-layout';
 
 const ROOT = path.join(os.tmpdir(), 'made-up-vault');
@@ -135,6 +136,48 @@ describe('bees (V1.3.0)', () => {
     run(s, T0 + 20_000, 5000);
     expect(s.count().all).toBe(1);
     expect(near(s, '1', 'a/z.md')).toBeLessThan(10);
+  });
+
+  it('flies in and out by the left and right edges only, at any window size and zoom', () => {
+    for (const [w, h, k] of [[800, 600, 4], [1920, 1080, 1], [420, 900, 9]]) {
+      const s = new Swarm();
+      const at = { x: 0, y: 0, k };
+      const off = (id: string): number => (Math.abs(s.bees.get(id)!.x) * k) - w / 2;
+      const high = (id: string): number => Math.abs(s.bees.get(id)!.y) * k;
+      s.setAgents([work('1', 'a/x.md', 'write', T0), work('2', 'a/y.md', 'write', T0)], T0);
+      s.step(map, at, w, h, T0, 0, false);
+      for (const id of ['1', '2']) {
+        expect(off(id)).toBeGreaterThan(40);
+        expect(high(id)).toBeLessThan(h / 2);
+      }
+      expect(s.bees.get('1')!.x * s.bees.get('2')!.x).toBeLessThan(0); // one from each side
+      for (let t = T0; t < T0 + 8000; t += 33) s.step(map, at, w, h, t, 33, false);
+      s.setAgents([], T0 + 8000);
+      const last = new Map<string, { off: number; high: number }>();
+      for (let t = T0 + 8000; t < T0 + 20_000 && s.bees.size; t += 33) {
+        s.step(map, at, w, h, t, 33, false);
+        for (const id of s.bees.keys()) {
+          expect(high(id)).toBeLessThan(h / 2);
+          last.set(id, { off: off(id), high: high(id) });
+        }
+      }
+      expect(s.bees.size).toBe(0);
+      for (const end of last.values()) expect(end.off).toBeGreaterThan(20); // last seen at a side edge
+    }
+  });
+
+  it('lets the dark background bees cross from side to side, taking turns', () => {
+    for (const [w, h] of [[800, 600], [420, 300]]) {
+      const d = new Drifters();
+      const starts: number[] = [];
+      for (let t = 1; starts.length < 2; t += 500) {
+        const before = d.spots(w, t).length;
+        d.step(t, w, h);
+        const list = d.spots(w, t);
+        if (list.length > before) starts.push(list.at(-1)!.x);
+      }
+      expect([...starts].sort((a, b) => a - b)).toEqual([-40, w + 40]);
+    }
   });
 
   it('sits still with reduced motion, and finds the folder of a file that is gone', () => {

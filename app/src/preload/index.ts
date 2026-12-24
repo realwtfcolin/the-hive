@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('hive', {
   projects: (): Promise<unknown> => ipcRenderer.invoke('tree:projects'),
   listTree: (projectId: string): Promise<unknown> => ipcRenderer.invoke('tree:list', projectId),
   readPreview: (projectId: string, rel: string): Promise<unknown> => ipcRenderer.invoke('preview:read', projectId, rel),
+  readPicture: (projectId: string, rel: string): Promise<unknown> => ipcRenderer.invoke('preview:picture', projectId, rel),
   startChanges: (projectId: string): Promise<unknown> => ipcRenderer.invoke('changes:start', projectId),
   heat: (projectId: string): Promise<unknown> => ipcRenderer.invoke('heat:get', projectId),
   problems: (projectId: string): Promise<unknown> => ipcRenderer.invoke('problems:list', projectId),
@@ -22,6 +23,7 @@ contextBridge.exposeInMainWorld('hive', {
   planSuggestion: (projectId: string, key: string): Promise<unknown> => ipcRenderer.invoke('suggest:plan', projectId, key),
   queueSuggestion: (projectId: string, key: string, lines: string[]): Promise<unknown> => ipcRenderer.invoke('suggest:queue', projectId, key, lines),
   cost: (projectId: string): Promise<unknown> => ipcRenderer.invoke('cost:get', projectId),
+  usage: (): Promise<unknown> => ipcRenderer.invoke('usage:get'),
   readCost: (id: string): Promise<unknown> => ipcRenderer.invoke('cost:read', id),
   buildSearch: (projectId: string): Promise<unknown> => ipcRenderer.invoke('search:build', projectId),
   search: (projectId: string, q: string, filters: unknown, sort: string): Promise<unknown> =>
@@ -60,6 +62,6 @@ contextBridge.exposeInMainWorld('hive', {
   },
   openFile: (projectId: string, rel: string, mode: 'open' | 'reveal'): Promise<string> =>
     ipcRenderer.invoke('preview:open', projectId, rel, mode),
-  planDelete: (projectId: string, rel: string | null): Promise<unknown> => ipcRenderer.invoke('trash:plan', projectId, rel),
+  planDelete: (projectId: string, rel: string | string[] | null): Promise<unknown> => ipcRenderer.invoke('trash:plan', projectId, rel),
   runDelete: (token: string): Promise<unknown> => ipcRenderer.invoke('trash:run', token),
 });

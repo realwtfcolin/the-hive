@@ -1,32 +1,28 @@
-// V1.7.0: the queen's suggestion, a larger bubble beside her that stays until it is handled. While bees work, or when there
-// is no room clear of the labels, it folds to a small marker on her. All of them are in a list, reachable by keyboard.
+// V1.7.0 / V1.8.3: the queen's suggestions as a "Needs you" card in "Status now". Nothing here follows her or reads the
+// layout (the old bubble did both, every 120 ms, and trailed behind her). All of them are in a list, reachable by keyboard.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Painter } from '../honey/painter';
 import { useOnRefresh } from '../app/refresh';
 import { play } from '../sound/sound';
 import { ConfirmTasks } from './ConfirmTasks';
+import { NEEDS_YOU, setMark } from './suggest-bridge';
 import { choose, dismiss, later, loadAnswers, saveAnswers, type Answers, type SuggestItem } from './suggest-state';
 
 const AGAIN_MS = 60_000; // at most this often after changes
-const PIN_MS = 120;
 
 interface Props {
   projectId: string | null;
-  painter: () => Painter | null;
   onShow: (rel: string) => void;
 }
 
-export function QueenSuggests({ projectId, painter, onShow }: Props) {
+export function QueenSuggests({ projectId, onShow }: Props) {
   const [items, setItems] = useState<SuggestItem[]>([]);
   const [canQueue, setCanQueue] = useState(false);
   const [answers, setAnswers] = useState(loadAnswers);
   const [ask, setAsk] = useState<{ item: SuggestItem; lines: string[] } | null>(null);
   const [open, setOpen] = useState(false);
   const [on, setOn] = useState(() => document.documentElement.dataset.suggestions !== 'false');
-  const [folded, setFolded] = useState(true);
   const [said, setSaid] = useState('');
   const card = useRef<HTMLDivElement>(null);
-  const mark = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDialogElement>(null);
   const read = useRef(0);
 
@@ -64,30 +60,18 @@ export function QueenSuggests({ projectId, painter, onShow }: Props) {
   const first = waiting[0];
   const live = on && waiting.length + queued.length > 0;
 
-  // Keep the bubble and the marker by her.
   useEffect(() => {
-    if (!live) return;
-    const pin = (): void => {
-      const p = painter();
-      if (!p) return;
-      const el = card.current;
-      const at = p.perch(el?.offsetWidth ?? 0, el?.offsetHeight ?? 0);
-      const fold = !el || at.busy || !at.spot;
-      setFolded(fold);
-      p.covered = fold ? null : [at.spot![0], at.spot![1], el.offsetWidth, el.offsetHeight];
-      if (el && at.spot) el.style.transform = `translate(${Math.round(at.spot[0])}px, ${Math.round(at.spot[1])}px)`;
-      // She is off screen: the marker waits low on the left.
-      const [x, y] = at.queen ?? [24, p.h - 96];
-      if (mark.current) mark.current.style.transform = `translate(${Math.round(x + (at.queen ? 12 : 0))}px, ${Math.round(y - (at.queen ? 34 : 0))}px)`;
+    setMark(waiting.length, live);
+    return () => setMark(0, false);
+  }, [waiting.length, live]);
+  useEffect(() => {
+    const go = (): void => {
+      card.current?.scrollIntoView({ block: 'nearest' });
+      card.current?.focus();
     };
-    pin();
-    const timer = window.setInterval(pin, PIN_MS);
-    return () => {
-      clearInterval(timer);
-      const p = painter();
-      if (p) p.covered = null;
-    };
-  }, [live, painter, first?.key]);
+    window.addEventListener(NEEDS_YOU, go);
+    return () => window.removeEventListener(NEEDS_YOU, go);
+  }, []);
 
   useEffect(() => {
     if (open && !ask) list.current?.showModal();
@@ -125,18 +109,18 @@ export function QueenSuggests({ projectId, painter, onShow }: Props) {
   if (!live) return null;
   return (
     <>
-      <div ref={card} className={`queen-says${folded || !first ? ' is-folded' : ''}`} role="group" aria-label="The queen suggests">
-        {first && (
+      <div ref={card} className="needs-you" role="group" aria-label="Needs you" tabIndex={-1}>
+        <h3>Needs you {waiting.length > 1 && <span>{waiting.length}</span>}</h3>
+        {first ? (
           <>
             <p><b>{first.noticed.replace(/`/g, '')}</b> {first.why}</p>
             {buttons(first)}
-            <button type="button" className="says-all" onClick={() => setOpen(true)}>All suggestions ({waiting.length})</button>
           </>
+        ) : (
+          <p>Nothing is waiting.</p>
         )}
+        <button type="button" className="says-all" onClick={() => setOpen(true)}>All suggestions ({waiting.length})</button>
       </div>
-      <button ref={mark} type="button" className={`queen-mark${folded || !first ? '' : ' is-folded'}`} aria-label={`The queen's suggestions: ${waiting.length} waiting`} onClick={() => setOpen(true)}>
-        {waiting.length || '✓'}
-      </button>
       <p className="says-said" role="status">{said}</p>
       {open && !ask && (
         <dialog ref={list} className="confirm says-list" aria-label="The queen's suggestions" onCancel={() => setOpen(false)} onKeyDown={(e) => e.key === 'Escape' && e.stopPropagation()}>

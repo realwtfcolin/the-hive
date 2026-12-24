@@ -32,7 +32,7 @@ export interface PreviewData {
 const IMAGE_EXT = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.ico', '.svg']);
 const TEXT_EXT = new Set([
   '.md', '.markdown', '.txt', '.json', '.jsonl', '.yml', '.yaml', '.toml', '.csv', '.log', '.ts', '.tsx', '.js', '.mjs',
-  '.cjs', '.css', '.html', '.htm', '.xml', '.ini', '.cfg', '.canvas', '.base', '.sh', '.ps1', '.bat', '.py', '.env',
+  '.cjs', '.css', '.html', '.htm', '.xml', '.ini', '.cfg', '.canvas', '.base', '.sh', '.ps1', '.bat', '.py', '.env', '.jsx', '.cmd',
 ]);
 /** Files the app will never hand to the OS to run. Reveal in folder stays available for them. */
 const NO_OPEN = new Set([

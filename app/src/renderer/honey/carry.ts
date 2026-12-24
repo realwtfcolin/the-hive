@@ -49,14 +49,24 @@ function route(from: string, to: string): string {
 export class Carries<L> {
   private waiting: Array<{ from: string; to: string; at: number }> = [];
   private readonly gone = new Map<string, Place<L> & { at: number }>();
+  private readonly fresh = new Map<string, number>(); // folder cells that have only just come into the map
   list: Array<Carry<L>> = [];
+
+  /** A folder cell has come into the map: it stays empty while what is moving into it is on the way. */
+  opened(folder: string, now: number): void {
+    this.fresh.set(folder, now);
+  }
 
   get count(): number {
     return this.list.length;
   }
 
   note(from: string, to: string, now: number): void {
-    this.waiting.push({ from, to, at: now });
+    // Moved on before the map ever showed the middle place: one move from the first to the last.
+    const first = this.waiting.find((w) => w.to === from && !this.gone.has(from));
+    if (first) this.waiting.splice(this.waiting.indexOf(first), 1);
+    const start = first?.from ?? from;
+    if (start !== to) this.waiting.push({ from: start, to, at: now });
   }
 
   /** A cell has left the map. */
@@ -68,14 +78,17 @@ export class Carries<L> {
   plan(now: number, find: Find<L>, still: boolean): boolean {
     for (const [rel, g] of this.gone) if (now - g.at > WAIT_MS) this.gone.delete(rel);
     const ready: Array<Ready<L>> = [];
+    let redirected = false;
     this.waiting = this.waiting.filter((w) => {
       const [a, b] = [this.gone.get(w.from), find(w.to)];
       if (!a || !b) return now - w.at <= WAIT_MS;
       this.gone.delete(w.from);
-      ready.push({ from: w.from, to: w.to, look: a.look, exact: b.exact, a: { x: a.x, y: a.y }, b: { x: b.x, y: b.y } });
+      const item = { from: w.from, to: w.to, look: a.look, exact: b.exact };
+      if (!still && this.redirect(item, b, now)) return (redirected = true), false;
+      ready.push({ ...item, a: { x: a.x, y: a.y }, b: { x: b.x, y: b.y } });
       return false;
     });
-    if (!ready.length) return false;
+    if (!ready.length) return redirected;
     const add = (kind: Carry<L>['kind'], items: Array<Ready<L>>): void => {
       this.list.push({ kind, t0: now, ms: kind === 'fly' ? CARRY_MS : kind === 'flip' ? FLIP_MS : STILL_MS, from: mean(items.map((i) => i.a)), to: mean(items.map((i) => i.b)), items: items.map(({ from, to, look, exact }) => ({ from, to, look, exact })) });
     };
@@ -97,6 +110,21 @@ export class Carries<L> {
     return true;
   }
 
+  /** Moved again while still being carried: the same bee goes on to the newest place with it. */
+  private redirect(item: Carried<L>, to: Spot, now: number): boolean {
+    for (const c of this.list) {
+      const p = (now - c.t0) / c.ms;
+      const i = c.items.findIndex((x) => x.to === item.from);
+      if (c.kind !== 'fly' || p >= SET || i < 0) continue;
+      const [old] = c.items.splice(i, 1);
+      if (!c.items.length) this.list.splice(this.list.indexOf(c), 1);
+      const held = p >= LIFT[1];
+      this.list.push({ kind: 'fly', ms: CARRY_MS, t0: held ? now - CARRY_MS * LIFT[1] : c.t0, from: held ? flight(c.from, c.to, p).bee : c.from, to: { x: to.x, y: to.y }, items: [{ ...item, from: old.from }] });
+      return true;
+    }
+    return false;
+  }
+
   step(now: number): void {
     this.list = this.list.filter((c) => now - c.t0 < c.ms);
   }
@@ -105,6 +133,7 @@ export class Carries<L> {
     this.list = [];
     this.waiting = [];
     this.gone.clear();
+    this.fresh.clear();
   }
 
   /** Was this cell picked up? Then it must not also fade out where it was. */
@@ -114,7 +143,10 @@ export class Carries<L> {
 
   /** New cells that are still on their way: the map leaves them empty. */
   hidden(now: number): string[] {
-    return this.list.flatMap((c) => (c.kind === 'still' || (c.kind === 'fly' && now - c.t0 >= c.ms * SET) ? [] : c.items.filter((i) => i.exact).map((i) => i.to)));
+    const coming = this.waiting.filter((w) => now - w.at <= WAIT_MS).map((w) => w.to); // the old tile is still on the map
+    const files = coming.concat(this.list.flatMap((c) => (c.kind === 'still' || (c.kind === 'fly' && now - c.t0 >= c.ms * SET) ? [] : c.items.filter((i) => i.exact).map((i) => i.to))));
+    for (const [folder, at] of this.fresh) if (now - at > WAIT_MS) this.fresh.delete(folder);
+    return files.concat([...this.fresh.keys()].filter((f) => files.some((to) => to.startsWith(`${f}/`))));
   }
 
   /** Both ends of every move, for snap to action. */

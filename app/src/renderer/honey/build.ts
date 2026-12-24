@@ -7,11 +7,13 @@ export const FLIGHT_MS = [500, 1_200] as const;
 export const WALLS_MS = 1_200;
 export const HONEY_MS = 400;
 export const WAIT_MS = 3_000; // a cell she has not reached by then builds itself
+export const HOLD_MS = 6_000; // a file with a twin: the old one may still go (the watcher waits 5 s for that)
 const PAIR_MS = 10_000; // the announcement and the new cell must come this close together
 const BURST = 3;
 const ALL_MS = 2_500;
 const STAGGER_MS = 60;
 const REACH = 70; // world units: cells this near to each other are one group
+export const SPIN = [1.5, 10] as const; // rad/s when she arrives and when the cell is done; slow enough not to flicker
 
 export interface NewCell {
   rel: string;
@@ -29,7 +31,8 @@ export interface Job {
   x: number;
   y: number;
   flown: number; // 0..1, eased
-  angle: number | null; // null = turning slowly
+  turned: number; // radians she has spun since she arrived
+  speed: number; // rad/s, rising with the build
   cells: number;
 }
 interface Visit {
@@ -38,6 +41,7 @@ interface Visit {
   y: number;
   left: number;
   arrive: number;
+  done: number; // when the last of her cells is full
   rels: string[];
 }
 
@@ -60,6 +64,7 @@ function largest(sites: Site[]): Site[] {
 
 export class Builds {
   private readonly announced = new Map<string, number>();
+  private readonly held = new Set<string>(); // announced with a twin
   private readonly fresh = new Map<string, NewCell & { at: number }>();
   private readonly sites = new Map<string, Site>();
   private visit: Visit | null = null;
@@ -79,14 +84,17 @@ export class Builds {
   clear(): void {
     this.sites.clear();
     this.announced.clear();
+    this.held.clear();
     this.fresh.clear();
     this.visit = null;
   }
 
-  note(item: Pick<ChangeItem, 'kind' | 'path' | 'from' | 'source'>, now: number): void {
+  note(item: Pick<ChangeItem, 'kind' | 'path' | 'from' | 'source' | 'twin'>, now: number): void {
     if (item.source !== 'live' && item.source !== 'rescan') return;
     if (item.kind === 'created') {
       this.announced.set(item.path, now);
+      if (item.twin) this.held.add(item.path);
+      else this.held.delete(item.path);
       this.match(now);
     } else if (item.kind !== 'modified') {
       for (const rel of [item.path, item.from]) if (rel) (this.announced.delete(rel), this.sites.delete(rel));
@@ -110,7 +118,7 @@ export class Builds {
       const said = c.folder ? [...this.announced.keys()].some((a) => a === rel || a.startsWith(`${rel}/`)) : this.announced.has(rel);
       if (!said) continue;
       this.fresh.delete(rel);
-      this.sites.set(rel, { rel, folder: c.folder, x: c.x, y: c.y, made: now, start: null });
+      this.sites.set(rel, { rel, folder: c.folder, x: c.x, y: c.y, made: now + (this.held.delete(rel) ? HOLD_MS : 0), start: null }); // `made` = from when she may go
     }
   }
 
@@ -118,19 +126,17 @@ export class Builds {
   step(now: number, from: { x: number; y: number }, k: number): Job | null {
     for (const [rel, s] of this.sites) if (s.start !== null && now >= s.start + WALLS_MS + HONEY_MS) this.sites.delete(rel);
     if (this.visit && !this.visit.rels.some((r) => this.sites.has(r))) this.visit = null;
-    const waiting = [...this.sites.values()].filter((s) => s.start === null);
+    const waiting = [...this.sites.values()].filter((s) => s.start === null && now >= s.made);
     if (!this.visit && waiting.length) this.visit = this.plan(waiting, now, from, k);
     for (const s of waiting) if (s.start === null && now - s.made >= WAIT_MS) s.start = now;
     const v = this.visit;
     if (!v) return null;
     const flown = v.arrive > v.left ? ease(Math.max(0, Math.min(1, (now - v.left) / (v.arrive - v.left)))) : 1;
-    let angle: number | null = null;
-    const only = v.rels.length === 1 ? this.sites.get(v.rels[0]) : undefined;
-    if (only?.start != null) {
-      const edge = Math.max(0, Math.min(5, Math.floor((now - only.start) / (WALLS_MS / 6))));
-      angle = ((edge * 60 - 60) * Math.PI) / 180; // at the middle of that edge, clockwise from the top corner
-    }
-    return { id: v.id, x: v.x, y: v.y, flown, angle, cells: this.sites.size };
+    const long = Math.max(1, v.done - v.arrive);
+    const t = Math.max(0, Math.min(long, now - v.arrive));
+    const speed = SPIN[0] + ((SPIN[1] - SPIN[0]) * t) / long;
+    const turned = (((SPIN[0] + speed) / 2) * t) / 1000; // the speed rises evenly, so the mean of both ends
+    return { id: v.id, x: v.x, y: v.y, flown, turned, speed, cells: this.sites.size };
   }
 
   private plan(waiting: Site[], now: number, from: { x: number; y: number }, k: number): Visit {
@@ -146,7 +152,8 @@ export class Builds {
       group.forEach((s, i) => (s.start = arrive + i * step));
       waiting.filter((s) => !group.includes(s)).forEach((s, i) => (s.start = now + i * step)); // without her
     } else group[0].start = Math.min(arrive, group[0].made + WAIT_MS); // she may be late
-    return { id: ++this.visits, x, y, left: now, arrive, rels: group.map((s) => s.rel) };
+    const done = Math.max(...group.map((s) => s.start!)) + WALLS_MS + HONEY_MS;
+    return { id: ++this.visits, x, y, left: now, arrive, done, rels: group.map((s) => s.rel) };
   }
 
   /** How far a cell is: walls drawn (0..6 edges) and honey in it (0..1). Null = an ordinary tile. */

@@ -142,13 +142,13 @@ function rimmed(bee: HTMLCanvasElement, R: number): HTMLCanvasElement {
   return img;
 }
 
-interface Looks { kind?: BeeKind; dark?: boolean; step?: 0 | 1 | 2 }
+interface Looks { kind?: BeeKind; dark?: boolean; step?: 0 | 1 | 2; plain?: boolean } // plain = no pale edge
 
 /** `flap` = position in the wing beat, or -1 for wings at rest. */
-export function putBee(g: Ctx, x: number, y: number, size: number, angle: number, flap: number, dpr: number, { kind = 'worker', dark = false, step = 0 }: Looks = {}): void {
+export function putBee(g: Ctx, x: number, y: number, size: number, angle: number, flap: number, dpr: number, { kind = 'worker', dark = false, step = 0, plain = false }: Looks = {}): void {
   const R = SIZES.find((s) => s >= size * dpr * 0.9) ?? SIZES[2];
   const crown = kind === 'queen' ? crownFor(size) : 0;
-  const key = `${kind}/${R}/${flap}/${dark}/${crown}/${step}`;
+  const key = `${kind}/${R}/${flap}/${dark}/${crown}/${step}/${plain}`;
   let img = sprites.get(key);
   if (!img) {
     img = document.createElement('canvas');
@@ -157,7 +157,7 @@ export function putBee(g: Ctx, x: number, y: number, size: number, angle: number
     c.translate(img.width / 2, img.height / 2);
     c.scale(R, R);
     paint(c, flap < 0 ? FOLDED : WINGS[flap % WINGS.length], kind, crown, dark, step);
-    if (!dark) img = rimmed(img, R);
+    if (!dark && !plain) img = rimmed(img, R);
     sprites.set(key, img);
   }
   g.save();
@@ -222,6 +222,7 @@ export function drawBees(g: Ctx, swarm: Swarm, view: View, w: number, h: number,
 export class Drifters {
   private list: Array<{ t0: number; life: number; y: number; dir: number; seed: number; size: number }> = [];
   private next = 0;
+  private dir = 1;
 
   get flying(): boolean {
     return this.list.length > 0;
@@ -234,14 +235,21 @@ export class Drifters {
     if (!this.next) this.next = now + 4_000;
     if (now < this.next) return;
     this.next = now + 14_000 + Math.random() * 16_000;
-    this.list.push({ t0: now, life: (w + 80) * (15 + Math.random() * 6), y: h * (0.12 + Math.random() * 0.76), dir: Math.random() < 0.5 ? -1 : 1, seed: Math.random(), size: 8 + Math.random() * 3 });
+    this.dir = -this.dir; // they take turns: from the left, from the right
+    this.list.push({ t0: now, life: (w + 80) * (15 + Math.random() * 6), y: 50 + Math.random() * Math.max(0, h - 100), dir: this.dir, seed: Math.random(), size: 8 + Math.random() * 3 });
   }
-  draw(g: Ctx, w: number, dpr: number, now: number): void {
-    for (const d of this.list) {
+  /** Where each one is: in from one side, out by the other. */
+  spots(w: number, now: number): Array<{ x: number; y: number; angle: number; seed: number; size: number }> {
+    return this.list.map((d) => {
       const at = (p: number): [number, number] => [d.dir > 0 ? p * (w + 80) - 40 : w + 40 - p * (w + 80), d.y + Math.sin(p * 9 + d.seed * TAU) * 34 + Math.sin(p * 23) * 9];
       const p = (now - d.t0) / d.life;
       const [[x, y], [nx, ny]] = [at(p), at(p + 0.004)];
-      putBee(g, x, y, d.size, Math.atan2(ny - y, nx - x), beat(now * 0.7, d.seed), dpr, { dark: true });
+      return { x, y, angle: Math.atan2(ny - y, nx - x), seed: d.seed, size: d.size };
+    });
+  }
+  draw(g: Ctx, w: number, dpr: number, now: number): void {
+    for (const d of this.spots(w, now)) {
+      putBee(g, d.x, d.y, d.size, d.angle, beat(now * 0.7, d.seed), dpr, { dark: true });
     }
   }
 }

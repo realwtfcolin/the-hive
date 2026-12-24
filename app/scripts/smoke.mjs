@@ -4,7 +4,9 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import os from 'node:os';
 import fs from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import zlib from 'node:zlib';
+import { checkMoves, tidyShots } from './smoke-moves.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const electronPath = createRequire(import.meta.url)('electron');
@@ -18,6 +20,31 @@ fs.mkdirSync(path.join(session, 'subagents'), { recursive: true });
 [[`${session}.jsonl`, 'Edit', 'Claude/Claude Home.md'], [path.join(session, 'subagents', 'agent-a1.jsonl'), 'Read', 'CLAUDE.md'], [path.join(session, 'subagents', 'agent-a2.jsonl'), 'Write', 'Projects/The Hive/TWEAKS.md']]
   .forEach(([file, name, rel]) => fs.writeFileSync(file, JSON.stringify({ type: 'assistant', timestamp: new Date().toISOString(), cwd: vault, message: { content: [{ type: 'tool_use', id: rel, name, input: { file_path: path.join(vault, rel) } }], stop_reason: 'tool_use' } }) + '\n'));
 
+// Twelve made-up sessions of this month with token numbers only (V1.8.0), old enough to bring no bee.
+const now = new Date();
+const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+fs.mkdirSync(path.join(agentsDir, 'used'), { recursive: true });
+for (let i = 1; i <= 12; i++) {
+  const usage = { input_tokens: i * 900, output_tokens: i * 4000, cache_creation_input_tokens: i * 20000, cache_read_input_tokens: i * 150000 };
+  fs.writeFileSync(path.join(agentsDir, 'used', `00000000-0000-4000-8000-${String(100 + i).padStart(12, '0')}.jsonl`), [0, i].map((min) => JSON.stringify({ type: 'assistant', timestamp: new Date(monthStart + min * 60000).toISOString(), cwd: path.join(dataDir, `demo-project-${i}`), message: { id: `m${i}-${min}`, model: 'demo', usage, content: [], stop_reason: 'end_turn' } }) + '\n').join(''));
+}
+
+// V1.8.6: the picture the smoke opens is one it makes itself (a honey-coloured square), part of this version's set.
+const version = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
+const chunk = (type, data) => {
+  const body = Buffer.concat([Buffer.from(type), data]);
+  const u32 = (n) => Buffer.from([n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]);
+  return Buffer.concat([u32(data.length), body, u32(zlib.crc32(body))]);
+};
+const rows = Buffer.concat(Array.from({ length: 240 }, () => Buffer.concat([Buffer.from([0]), Buffer.alloc(320 * 3, Buffer.from([232, 163, 23]))])));
+const sample = path.join(root, '..', 'references', 'ui-smoke', `V${version}-sample.png`);
+fs.mkdirSync(path.dirname(sample), { recursive: true });
+fs.writeFileSync(sample, Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', Buffer.from([0, 0, 1, 64, 0, 0, 0, 240, 8, 2, 0, 0, 0])), chunk('IDAT', zlib.deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]));
+
+// V1.9.2: a note with fenced code for the honey theme's screenshot; removed again after the run.
+const codeSample = path.join(path.dirname(sample), 'code-sample.md');
+fs.writeFileSync(codeSample, ['# Code sample', '', '```js', '// a comment with a "string"', 'const honey = (drops = 3) => `${drops} drops`;', '```', '', '```python', 'class Comb:', '    def fill(self, n=6):  # cells', '        return "x" * n', '```', '', '```yaml', 'bees: 12', 'queen: true', '```', ''].join('\n'));
+
 const child = spawn(electronPath, ['.'], {
   cwd: root,
   env: { ...process.env, THE_HIVE_SMOKE: '1', THE_HIVE_DATA_DIR: dataDir, THE_HIVE_AGENTS_DIR: agentsDir, THE_HIVE_AXE: createRequire(import.meta.url).resolve('axe-core/axe.min.js') },
@@ -25,9 +52,9 @@ const child = spawn(electronPath, ['.'], {
 let out = '';
 child.stdout.on('data', (d) => (out += d));
 child.stderr.on('data', (d) => (out += d));
-const timer = setTimeout(() => { child.kill(); }, 180000); // the whole-vault map takes a while to scan
+const timer = setTimeout(() => { child.kill(); }, 240000); // the whole-vault map takes a while to scan, and the honey's CPU is measured for 40 s
 
-child.on('exit', (code) => {
+child.on('exit', async (code) => {
   clearTimeout(timer);
   const line = out.split(/\r?\n/).find((l) => l.startsWith('SMOKE:'));
   // R12 screenshots: main may only write inside its data dir, so copy them out before cleaning up.
@@ -38,6 +65,7 @@ child.on('exit', (code) => {
     for (const f of fs.readdirSync(shots)) if (f.endsWith('.png')) fs.copyFileSync(path.join(shots, f), path.join(dest, f));
   }
   fs.rmSync(dataDir, { recursive: true, force: true });
+  fs.rmSync(codeSample, { force: true });
   if (!line) { console.error('SMOKE FAILED: no result line. Output:\n' + out); process.exit(1); }
   const r = JSON.parse(line.slice(6));
   console.log(JSON.stringify({ ...r, text: r.text?.slice(0, 400) }, null, 2));
@@ -57,10 +85,12 @@ child.on('exit', (code) => {
     'a bee carries a moved cell and sets it down': m.v16?.carrying > 0 && m.v16.carried === true,
     'the preview keeps most of the column': m.v16?.share > 0 && m.v16.share <= 0.41,
     'the queen is there and says who she is': m.v16?.queen?.startsWith('Queen bee') && m.v16.queen.includes('The Assistant') && /Watching|Building/.test(m.v16.queen), // the live vault can gain files mid-run
-    'snap to action: off at first, then fits every bee': m.v16?.offFirst === true && m.v16.snapped.following === true && m.v16.snapped.saved === 'on' && m.v16.snapped.inView === true,
+    'snap to action: on at start, then off and on by the button, fits what is worked on': m.v16?.snapAtStart === true && m.v16.offFirst === true && m.v16.snapped.following === true && m.v16.snapped.inView === true,
     'the idle queen lays at the core': m.v16?.laying === true,
-    'the queen suggests: bubble or marker, list, confirm': m.v16?.says?.mark === true && m.v16.suggested > 0 && m.v16.suggestLine.startsWith('- Suggested by The Hive:'),
-    'the wheel switches snap off': m.v16?.byHand.following === false && m.v16.byHand.saved === 'off' && m.v16.byHand.pressed === 'false',
+    'panes resize and reset, and a picture loads only on click': m.v16?.layout?.widthAfter > m.v16.layout.widthBefore && m.v16.layout.widthReset === m.v16.layout.widthBefore && m.v16.layout.unread === true && m.v16.layout.picture === true,
+    'code is coloured: TypeScript, CSS and a note’s fenced blocks': m.v16?.coloured?.length === 3 && m.v16.coloured.every((n) => n > 5),
+    'the queen suggests: marker, sidebar card, list, confirm': m.v16?.says?.mark === true && m.v16.says.card === true &&m.v16.suggested > 0 && m.v16.suggestLine.startsWith('- Suggested by The Hive:'),
+    'the wheel switches snap off': m.v16?.byHand.following === false && m.v16.byHand.pressed === 'false',
     'a card moves the map to its file': m.v16?.went > 4,
     'hover lights the whole section': !!m.hovered && m.hovered.hoverComb === m.probe?.comb && m.hovered.lit === m.probe?.combSize,
     // (after the zoom the pointer rests over another section, which may light up too; 'left' checks the selection alone)
@@ -75,7 +105,8 @@ child.on('exit', (code) => {
     'fit button brings the whole hive back': Math.abs(m.v14?.fitted / m.v14?.home - 1) < 0.02,
     'heat map shows with its scale': !!m.v14?.legend?.includes('last 7 days'),
     'a focused bee shows its card': /^(Forager|Guard|House) bee\s+Kind\s+(Session|Subagent)/.test(m.v15?.card ?? '') && m.v15.card.includes('Working'),
-    'context view adds up and previews': m.v15?.cost?.includes('tokens in every session') && m.v15?.read > 0,
+    'usage view adds up and previews': m.v15?.cost?.includes('tokens in every session') && m.v15.cost.includes('Average tokens per session') && m.v15.cost.includes('on this computer') && m.v15?.read > 0,
+    'only when used opens behind its button': m.v15?.whenUsed === true,
     'both podiums stand, More lists the rest': m.v15?.places?.length === 2 && m.v15.places.every(([p, q]) => p === 3 && q === 7) && m.v15.more?.[0] > 0 && m.v15.more[1] === true && m.v15.shut === true,
     'problems view lists the notes': !!m.v15?.problems?.startsWith('Problems'),
     'select all picks the whole section': !m.v15?.all?.free || m.v15.all.free === m.v15.all.on,
@@ -86,14 +117,21 @@ child.on('exit', (code) => {
     'opens full screen, Escape keeps it': r.full === true && r.v151?.escaped === true,
     'refresh button and F5 update in place': r.v151?.busy === 'true' && r.v151.byButton === 'Updated just now' && r.v151.cleared === '' && r.v151.byKey === 'Updated just now' && r.v151.same === true,
     'F11 and the button switch full screen': r.v151?.off.full === false && r.v151.off.button === 'Full screen' && r.v151.on.full === true && r.v151.on.button === 'Exit full screen',
-    'delete only in _to_delete: buttons, confirm with Cancel as default': r.v171?.none === true || (r.v171?.buttons.tree > 0 && r.v171.buttons.preview === 'Empty _to_delete' && r.v171.buttons.map === 'Empty _to_delete' && r.v171.confirm.safe === true && r.v171.shut === true),
+    'delete only in _to_delete: buttons, confirm with Cancel as default': r.v171?.none === true || (r.v171?.buttons.tree > 0 && r.v171.buttons.preview === 'Delete all' && r.v171.buttons.map === 'Delete all' && r.v171.select.box === true && r.v171.select.go === `Delete selected (${r.v171.select.ticked})` && r.v171.confirm.safe === true && r.v171.shut === true),
+    'the honey moves, and stands still when Animations are off': r.v182?.first.mode === 'full' && r.v182.second.t > r.v182.first.t + 1.5 && r.v182.off.mode === 'still',
     'axe: no serious violations':r.r11?.violations?.length === 0,
     'keyboard reaches every pane': r.r11?.missed?.length === 0,
     'arrow keys move the tree selection': r.r11?.arrows === true,
     'keyboard opens and closes settings': r.r11?.settings === true,
   };
   for (const [k, v] of Object.entries(checks)) console.log(`${v ? 'ok  ' : 'FAIL'} ${k}`);
-  const ok = base && Object.values(checks).every(Boolean);
+  const moves = await checkMoves(root); // V1.8.5: real moves, on a temporary vault
+  // V1.8.6: all screenshots are saved; keep the two newest sets, move the rest to the vault's _to_delete.
+  const { moveToDelete } = await import(pathToFileURL(path.join(vault, 'Claude', 'Automation', 'move-to-delete.mjs')).href);
+  const tidy = tidyShots(dest, (file) => moveToDelete(file, vault));
+  console.log(`old screenshots moved to _to_delete: ${tidy.moved} (${(tidy.bytes / 1e6).toFixed(1)} MB)`);
+  for (const why of tidy.refused) console.log(`FAIL move refused: ${why}`);
+  const ok = base && moves && !tidy.refused.length && Object.values(checks).every(Boolean);
   console.log(ok ? 'SMOKE OK' : 'SMOKE FAILED');
   process.exit(ok ? 0 : 1);
 });

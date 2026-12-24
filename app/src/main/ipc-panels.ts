@@ -7,6 +7,7 @@ import { MOST, MOST_AT_ONCE, safeName, taskLines } from './core/task-line';
 import { queueTask, readQueued, tasksFile } from './core/task-queue';
 import type { ProjectRoot } from './core/tree-list';
 import { VaultDocs } from './core/vault-docs';
+import { usage } from './usage-host';
 
 export function registerPanels(projectOf: (id: unknown) => ProjectRoot): void {
   let docs: VaultDocs | null = null;
@@ -45,6 +46,8 @@ export function registerPanels(projectOf: (id: unknown) => ProjectRoot): void {
       return say(e);
     }
   });
+
+  ipcMain.handle('usage:get', () => usage());
 
   let items = new Map<string, CostItem>();
   ipcMain.handle('cost:get', async (_e, id: unknown) => {
