@@ -6,7 +6,6 @@ import * as path from 'node:path';
 import { AgentWatch, isTranscript, type AgentWork } from '../../src/main/agents';
 import { inShell, isWorking, newLog, relIn, takeLine } from '../../src/main/core/agent-log';
 import { Swarm, tileOf } from '../../src/renderer/honey/swarm';
-import { Drifters } from '../../src/renderer/honey/bee-art';
 import { buildHoneycomb, cellXY } from '../../src/renderer/panes/honeycomb-layout';
 
 const ROOT = path.join(os.tmpdir(), 'made-up-vault');
@@ -166,18 +165,15 @@ describe('bees (V1.3.0)', () => {
     }
   });
 
-  it('lets the dark background bees cross from side to side, taking turns', () => {
-    for (const [w, h] of [[800, 600], [420, 300]]) {
-      const d = new Drifters();
-      const starts: number[] = [];
-      for (let t = 1; starts.length < 2; t += 500) {
-        const before = d.spots(w, t).length;
-        d.step(t, w, h);
-        const list = d.spots(w, t);
-        if (list.length > before) starts.push(list.at(-1)!.x);
-      }
-      expect([...starts].sort((a, b) => a - b)).toEqual([-40, w + 40]);
+  it('draws the bees after every word on the map, and flies none behind the hive', () => {
+    const src = (name: string): string => fs.readFileSync(new URL(`../../src/renderer/honey/${name}`, import.meta.url), 'utf8');
+    const painter = src('painter.ts');
+    for (const words of ['layer(this.text)', 'drawCarries(g,', 'this.say(g,']) {
+      expect(painter.indexOf(words)).toBeGreaterThan(-1);
+      expect(painter.indexOf('drawBees(g,')).toBeGreaterThan(painter.indexOf(words));
+      expect(painter.indexOf('drawQueen(g,')).toBeGreaterThan(painter.indexOf(words));
     }
+    expect(painter + src('bee-art.ts')).not.toMatch(/drifter|dark: true/i);
   });
 
   it('sits still with reduced motion, and finds the folder of a file that is gone', () => {

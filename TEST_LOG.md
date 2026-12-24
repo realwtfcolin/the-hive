@@ -10,6 +10,14 @@ Part of [[The Hive]]
 
 What was tested and the real results.
 
+## V1.9.5 Bees above the text, none behind the hive, 2026-12-23: PASS
+- Re-run after the Debugger fixed the F5 wait in `smoke.ts`: tests 249/249, `build` PASS, `smoke` SMOKE OK (F5 check passed).
+- Earlier run, before that fix:
+- `npm --prefix app test` 249/249 (draw order and no ambient flyer, `agents.test.ts`), `build` PASS.
+- `smoke` run once: SMOKE FAILED on "refresh button and F5 update in place" only (`byKey` empty, F5 did nothing). Looks like the lost-system-focus failure noted below for F5; not confirmed, not re-run.
+- `references/ui-smoke/V1.9.5-bees-near.png` shows bees drawn over file labels.
+- The marker with the queen's suggestion count is a button above the canvas, so bees pass under it.
+
 ## V1.9.3 The queen spins while she builds a cell, 2026-12-23: PASS
 - `npm --prefix app test` 248/248 (new spin test in `status.test.ts`: tile center, rising speed, eases on after), `build` PASS, `smoke` SMOKE OK.
 - Speed goes from 1.5 to 10 rad/s over the build. Reduced motion: she sits at the middle of the new cell for up to 3 s.

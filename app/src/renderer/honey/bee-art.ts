@@ -1,5 +1,5 @@
 // The bees, seen from above and facing right, drawn once per kind, size and wing position. There is one model, the worker; the
-// visitor and the queen are that drawing with the changes named in bee-kinds.ts. Also the dark bees that cross the old comb.
+// visitor and the queen are that drawing with the changes named in bee-kinds.ts.
 import { crownFor, kindOf, QUEEN_SIZE, QUEEN_STRETCH, type BeeKind } from './bee-kinds';
 import { TAU } from './ink';
 import type { Queen } from './queen';
@@ -37,7 +37,7 @@ function wing(g: Ctx, side: number, angle: number, blur: boolean): void {
   }
 }
 
-function paint(g: Ctx, angle: number, kind: BeeKind, crown: number, dark: boolean, step: number): void {
+function paint(g: Ctx, angle: number, kind: BeeKind, crown: number, step: number): void {
   const stretch = kind === 'queen' ? QUEEN_STRETCH : 1;
   const ax = (x: number): number => 0.06 + (x - 0.06) * stretch; // the abdomen grows backwards from the fur
   g.lineCap = g.lineJoin = 'round';
@@ -122,10 +122,6 @@ function paint(g: Ctx, angle: number, kind: BeeKind, crown: number, dark: boolea
     g.stroke();
     g.fill();
   }
-  if (!dark) return;
-  g.globalCompositeOperation = 'source-atop';
-  g.fillStyle = 'rgba(28,14,0,.66)';
-  g.fillRect(-2, -2, 4, 4);
 }
 
 /** A thin pale edge, so a yellow bee stands out on yellow tiles. */
@@ -142,13 +138,13 @@ function rimmed(bee: HTMLCanvasElement, R: number): HTMLCanvasElement {
   return img;
 }
 
-interface Looks { kind?: BeeKind; dark?: boolean; step?: 0 | 1 | 2; plain?: boolean } // plain = no pale edge
+interface Looks { kind?: BeeKind; step?: 0 | 1 | 2; plain?: boolean } // plain = no pale edge
 
 /** `flap` = position in the wing beat, or -1 for wings at rest. */
-export function putBee(g: Ctx, x: number, y: number, size: number, angle: number, flap: number, dpr: number, { kind = 'worker', dark = false, step = 0, plain = false }: Looks = {}): void {
+export function putBee(g: Ctx, x: number, y: number, size: number, angle: number, flap: number, dpr: number, { kind = 'worker', step = 0, plain = false }: Looks = {}): void {
   const R = SIZES.find((s) => s >= size * dpr * 0.9) ?? SIZES[2];
   const crown = kind === 'queen' ? crownFor(size) : 0;
-  const key = `${kind}/${R}/${flap}/${dark}/${crown}/${step}/${plain}`;
+  const key = `${kind}/${R}/${flap}/${crown}/${step}/${plain}`;
   let img = sprites.get(key);
   if (!img) {
     img = document.createElement('canvas');
@@ -156,8 +152,8 @@ export function putBee(g: Ctx, x: number, y: number, size: number, angle: number
     const c = img.getContext('2d')!;
     c.translate(img.width / 2, img.height / 2);
     c.scale(R, R);
-    paint(c, flap < 0 ? FOLDED : WINGS[flap % WINGS.length], kind, crown, dark, step);
-    if (!dark && !plain) img = rimmed(img, R);
+    paint(c, flap < 0 ? FOLDED : WINGS[flap % WINGS.length], kind, crown, step);
+    if (!plain) img = rimmed(img, R);
     sprites.set(key, img);
   }
   g.save();
@@ -215,41 +211,5 @@ export function drawBees(g: Ctx, swarm: Swarm, view: View, w: number, h: number,
     g.ellipse(x + size * high, y + size * (high + 0.1), size * 0.86, size * 0.36, b.angle, 0, TAU);
     g.fill();
     putBee(g, x, y + bob, size, b.angle, still || b.landed ? -1 : beat(now, b.seed), dpr, { kind: kindOf(b.agent), step: b.moving ? (Math.floor(now / (b.busy ? 80 : 140)) % 2 ? 1 : 2) : 0 });
-  }
-}
-
-/** Dark, small and slow: bees far behind the map. */
-export class Drifters {
-  private list: Array<{ t0: number; life: number; y: number; dir: number; seed: number; size: number }> = [];
-  private next = 0;
-  private dir = 1;
-
-  get flying(): boolean {
-    return this.list.length > 0;
-  }
-  clear(): void {
-    this.list = [];
-  }
-  step(now: number, w: number, h: number): void {
-    this.list = this.list.filter((d) => now - d.t0 < d.life);
-    if (!this.next) this.next = now + 4_000;
-    if (now < this.next) return;
-    this.next = now + 14_000 + Math.random() * 16_000;
-    this.dir = -this.dir; // they take turns: from the left, from the right
-    this.list.push({ t0: now, life: (w + 80) * (15 + Math.random() * 6), y: 50 + Math.random() * Math.max(0, h - 100), dir: this.dir, seed: Math.random(), size: 8 + Math.random() * 3 });
-  }
-  /** Where each one is: in from one side, out by the other. */
-  spots(w: number, now: number): Array<{ x: number; y: number; angle: number; seed: number; size: number }> {
-    return this.list.map((d) => {
-      const at = (p: number): [number, number] => [d.dir > 0 ? p * (w + 80) - 40 : w + 40 - p * (w + 80), d.y + Math.sin(p * 9 + d.seed * TAU) * 34 + Math.sin(p * 23) * 9];
-      const p = (now - d.t0) / d.life;
-      const [[x, y], [nx, ny]] = [at(p), at(p + 0.004)];
-      return { x, y, angle: Math.atan2(ny - y, nx - x), seed: d.seed, size: d.size };
-    });
-  }
-  draw(g: Ctx, w: number, dpr: number, now: number): void {
-    for (const d of this.spots(w, now)) {
-      putBee(g, d.x, d.y, d.size, d.angle, beat(now * 0.7, d.seed), dpr, { dark: true });
-    }
   }
 }

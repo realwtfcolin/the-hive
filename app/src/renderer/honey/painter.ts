@@ -1,6 +1,6 @@
 // Runs the map's animation. Three layers are kept in off-screen canvases and repainted only when they change: the hive behind
 // the map, the tiles, and the names. What moves is drawn between them: the borders of changed files, single
-// tiles that light up and fade, the hovered tile and the bees. Nothing runs while the map is still, and nothing runs while the window is hidden.
+// tiles that light up and fade and the hovered tile. The bees go on top of everything. Nothing runs while the map is still, and nothing runs while the window is hidden.
 // The comb behind the map and the living honey are canvases of their own under this one (honey-layer.ts).
 import type { AgentWork, ChangeItem } from '../app/types';
 import { cellXY, pixelToAxial, type Box, type HexCell, type HoneyMap } from '../panes/honeycomb-layout';
@@ -8,7 +8,7 @@ import { Carries } from './carry';
 import { drawCarries, type CellLook } from './carry-art';
 import { Activity } from './activity';
 import { drawBackground } from './background';
-import { drawBees, drawQueen, Drifters } from './bee-art';
+import { drawBees, drawQueen } from './bee-art';
 import { BeeCatcher, type HeldBee } from './bee-catch';
 import { beeSounds } from '../sound/bee-sounds';
 import { play } from '../sound/sound';
@@ -80,7 +80,6 @@ export class Painter {
   private sat: { job: Job; until: number } | null = null;
   private readonly sounds = beeSounds();
   private readonly catcher = new BeeCatcher((b) => this.onHeld(b));
-  private readonly drifters = new Drifters();
   private beesAt = 0; // last time the bees moved
   private told = '';
   private quiet = 0; // timer for the next quiet picture
@@ -138,7 +137,6 @@ export class Painter {
   private rest = (): void => {
     if (!this.awake()) {
       this.twinkles.clear();
-      this.drifters.clear();
     }
     this.wake();
   };
@@ -595,7 +593,6 @@ export class Painter {
     if (twinkling) this.twinkles.step(this.scene, shot, now);
     else this.twinkles.clear();
     const layer = (img: HTMLCanvasElement): void => g.drawImage(img, 0, 0, this.w, this.h);
-    if (twinkling || (this.warm && this.awake() && !still)) this.drifters.step(now, this.w, this.h);
     const { map } = this.scene;
     const [clock, pass] = [Date.now(), Math.min(120, now - this.beesAt)];
     this.catcher.step(this.swarm, this.view, this.w, this.h, clock, this.queen);
@@ -606,7 +603,6 @@ export class Painter {
     }
     this.beesAt = now;
     this.begin(this.el);
-    this.drifters.draw(g, this.w, this.dpr, now);
     if (!this.bare) this.shell.draw(g, this.hive!, this.view, this.w, this.h, this.dpr, !!this.warm, !!this.growth);
     layer(this.tiles);
     this.twinkles.draw(g, this.scene, shot, now);
@@ -617,13 +613,14 @@ export class Painter {
     if (document.visibilityState === 'visible') for (const s of this.sounds(now, { building: this.builds.count > 0 || now < this.fresh.until, marks })) play(s);
     drawSelected(g, this.scene, shot);
     drawHover(g, this.scene, shot, new Map([...this.heat].filter(([c]) => !shot.building!.has(c.rel))),this.section, calm, still, now, !!this.warm, this.hover);
-    drawBees(g, this.swarm, this.view, this.w, this.h, this.dpr, now, still);
-    drawQueen(g, this.queen, this.view, this.w, this.h, this.dpr, now, still);
     layer(this.text);
     if (this.demoPlaces) drawPath(g, spread(map.cells, this.demoPlaces), this.view, this.w, this.h);
     drawCarries(g, shot, this.carries, now);
     this.placeMarker();
     if (grow === Infinity) this.say(g, now, marks, still);
+    // Last of all: every bee flies above every word on the map, her own messages included.
+    drawBees(g, this.swarm, this.view, this.w, this.h, this.dpr, now, still);
+    drawQueen(g, this.queen, this.view, this.w, this.h, this.dpr, now, still);
     this.el.dataset.scale = this.view.k.toFixed(5);
 
     const [lo, hi] = this.bounds ? zoomRange(this.bounds, this.w, this.h) : [0, Infinity];
@@ -638,6 +635,6 @@ export class Painter {
     }
     const pace = still ? 0 : this.swarm.pace();
     if (pace === 30 || this.builds.count || this.carries.count ||(this.queen.gliding && this.awake()) || this.tween || this.camMoving || this.focus !== goal || this.growAt > 0 || this.growth || this.morph || lifting || ringing || (this.hover && calm > 0 && !still)) this.wake();
-    else if (this.swarm.bees.size || pace || this.activity.active || (this.awake() && (!still || document.documentElement.dataset.queenMessages !== 'false'))) this.quiet = window.setTimeout(() => this.wake(), still ? 1_000 : this.drifters.flying ? 50 : QUIET_MS);
+    else if (this.swarm.bees.size || pace || this.activity.active || (this.awake() && (!still || document.documentElement.dataset.queenMessages !== 'false'))) this.quiet = window.setTimeout(() => this.wake(), still ? 1_000 : QUIET_MS);
   };
 }

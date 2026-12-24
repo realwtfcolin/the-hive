@@ -393,7 +393,8 @@ async function topBar(win: BrowserWindow, js: (code: string) => Promise<any>, sh
   win.focus(); // a key sent to a window without system focus is lost
   win.webContents.focus();
   key('F5');
-  await wait(1800);
+  // the note is empty while a refresh still runs, so wait for it to finish rather than for a fixed time
+  await until(js, "document.querySelector('.refresh-note').textContent === 'Updated just now'");
   const byKey = await note();
   key('F11');
   await wait(1200);

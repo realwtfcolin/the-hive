@@ -19,3 +19,5 @@ Chronological record of what was decided and built. Add a new entry whenever a v
 ## 2026-12-23
 - Moved the 9 oldest Done items out of TWEAKS.md into [[Tweaks Done Archive 2026-12-23]] (31 Done items down to 22).
 - Moved 12 more (V1.3.0 and earlier) into [[Tweaks Done Archive 2026-12-23 2]] (by hand: `backup-note.mjs` was denied).
+- Split [[Projects/The Hive/notes/Art Brief|Art Brief]] (422 lines, 42 KB) into itself (92 lines, 10 KB), [[Art Brief Honey and Hive]] (18 KB) and [[Art Brief Bees and Podium]] (15 KB). Sections moved by hand, not machine-compared; the original is in `_to_delete/` (same path).
+- 2026-12-23: 28 older Done lines moved out of TWEAKS.md into [[Tweaks Done Archive 2026-12-23 3]] (nothing deleted; newest 3 kept).

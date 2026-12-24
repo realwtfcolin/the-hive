@@ -82,7 +82,7 @@ function big(costs: SuggestInput['costs']): Draft[] {
   const out: Draft[] = [];
   for (const c of costs) {
     if (c.kind !== 'instructions' && c.kind !== 'memory' && c.kind !== 'skill') continue;
-    if (/(^|\/)plugins\//i.test(c.where)) continue; // not Colin's to shorten
+    if (/(^|\/)(plugins|skills\/synced)\//i.test(c.where)) continue; // not Colin's to shorten (synced skills are overwritten)
     const tokens = Math.max(c.every, c.used);
     if (tokens <= BIG[c.kind]) continue;
     const what = c.kind === 'instructions' ? 'CLAUDE.md' : c.kind === 'memory' ? 'memory note' : 'skill';

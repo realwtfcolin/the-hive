@@ -208,15 +208,6 @@ Rules: follow [[Token Efficiency Rules]]. Round contents, files and done-criteri
 
 - Moved to Done 2026-12-23: V1.9.0-1, V1.9.0-2.
 
-## V1.9.4: A move is a move, never a new file (check and fix)
-- Re-queued 2026-12-23: was V1.9.1, renamed to V1.9.4 on re-queue because later rounds had passed it.
-- Re-queued 2026-12-23: was V1.8.5, renamed to V1.9.4 on re-queue because later rounds had passed it.
-
-**Recommended priority: High.** Colin, 2026-12-23, chat: "if something's being moved, it's not the same thing as being created ... the animation of the bee moving a tile should finish and actually place a tile". V1.7.2 built this but it was never tried with a real move (`TEST_LOG.md` V1.7.2). Watched vault stays read-only; no new dependency; do not commit.
-
-- **V1.9.4-1** (role: Debugger). Run the app on a temporary copy vault and really move and rename files and folders there, including ways Claude does it: a move command, write the new file then delete the old one, a slow move split over two watcher batches, a move with a small edit, many files at once, and a move during another animation. For every case: the carrying bee finishes the flight and the tile is left in the new place (no gap, no double, no tile appearing before she arrives), and the queen does not fly over to build it. A real new file or a copy still gets the queen. Fix what fails; where a match cannot be certain, say which case and what is shown. Done (Debugger 2026-12-23).
-  - **Done when:** a test per case above drives real file operations on a temp folder; `npm --prefix app test`, `npm --prefix app run build` and `npm --prefix app run smoke` (alone) pass; screenshots of a real move in the running app, mid-flight and placed; `app/package.json` version is 1.8.5; results per case in `TEST_LOG.md`.
-
 ## V1.9.2: Honey code theme in the preview
 
 **Recommended priority: Medium.** Colin, 2026-12-23, chat: code files in the content section show "with all the correct color coding", "like an IDE theme", "a honey theme where it's all like yellow, golden, brown". Read-only; no new dependency; do not commit.
@@ -229,37 +220,16 @@ Rules: follow [[Token Efficiency Rules]]. Round contents, files and done-criteri
 
 - Moved to Done 2026-12-23: V1.9.3-1.
 
+## V1.9.5: Bees stay above the text, no bees behind the hive
+
+**Recommended priority: Medium.** Colin, 2026-12-23, chat: "make sure that the B's are in front of the text, always" and "remove the bees flying in the background behind the hive ... I just really want the ones that come from the sides that work". No new dependency; do not commit.
+
+- Moved to Done 2026-12-23: V1.9.5-1.
+
 ## Done
+- **V1.9.5-1** (Builder, 2026-12-23). Bees are drawn above all map text; the flyers behind the hive are gone. Tests 249/249, build and smoke PASS; version 1.9.5. Open: the suggestion-count button sits above the canvas, so bees pass under it. See `TEST_LOG.md` V1.9.5.
 - **V1.9.3-1** (Builder, 2026-12-23). The queen sits in the middle of a new cell and spins, faster until it is full, then eases out; with reduced motion she sits still there. Tests 248/248, build and smoke PASS. Open: the spin not watched by eye. See `TEST_LOG.md` V1.9.3.
 - **V1.9.2-1** (Builder, 2026-12-23). Honey-coloured code with line numbers in the preview and in Markdown code blocks. Tests 247/247, build and smoke PASS. Open: files over 120,000 characters or 3,000 lines stay plain. See `TEST_LOG.md` V1.9.2.
 - **V1.8.6-1** (Builder, 2026-12-23). Only the two newest screenshot sets stay in `references/ui-smoke/`; the smoke run does the cleanup itself, moving old sets to `_to_delete/`. Tests 231/231, build and smoke PASS; version stays 1.9.1. See `TEST_LOG.md` V1.8.6.
-- **V1.6.5-1** (Builder, 2026-12-23). The tree row of a file being edited (or its nearest visible folder) blinks. Closed as already built, nothing re-run: `TEST_LOG.md` "V1.7.0 verify" has build PASS, tests 160/160, smoke OK with the blink check.
-- **V1.9.0-1** (Art Director, 2026-12-23). Brief in `notes/Art Brief.md` ("V1.9.0: the hive around the map").
-- **V1.9.0-2** (Builder, 2026-12-23). The hive is drawn round the map per the brief, with entrances the bees fly through. Tests 230/230, build and smoke PASS, frame cost unchanged. Open: bee flight through the entrances and the growth animation not watched by eye. See `TEST_LOG.md` V1.9.0.
-- **V1.8.9-1** (Builder, 2026-12-23). Bees fly in (taking turns) and out (nearer side) by the left and right edges only, on a bent path. Tests 215/215, build and smoke PASS. See `TEST_LOG.md` V1.8.9.
-- **V1.8.8-1, V1.8.8-2** (Builder, 2026-12-23). Red box around `_to_delete`, small X per row, "Delete all", and a select mode with "Delete selected (N)". Tests 213/213, build and smoke PASS. Open: keyboard use of select mode and a real delete not tried by hand. See `TEST_LOG.md` V1.8.8.
-- **V1.8.7-1** (Builder, 2026-12-23). The decoration bee on file cells is the worker bee drawing (smaller, wings folded, no pale edge). Tests 209/209, build PASS, smoke OK on the finished app code; a later run after a screenshot-only change failed the snap-to-action check. See `TEST_LOG.md` V1.8.7.
-- **V1.8.1-1** (Debugger, 2026-12-23). Snap to action is on at every start. Closed as already built: its two failed checks (500-file burst 1006 ms against 1000; smoke tree check while the vault gained files) passed in the later full runs that include this code (V1.8.2: tests 185/185, smoke PASS; V1.8.3: 191/191, smoke OK). Nothing re-run for this closing. See `TEST_LOG.md`.
-- **V1.8.4-1** (Builder, 2026-12-23). The queen's path follows the number of places worked on: circle, figure eight, trefoil, four-leaf clover. Tests 198/198, build and smoke PASS. Open: motion not watched by eye; far-apart places give leaves that reach off the map. See `TEST_LOG.md` V1.8.4.
-- **V1.8.3-1 to V1.8.3-3** (Builder, 2026-12-23). The queen's suggestions are a "Needs you" card in "Status now" (marker on the map), the three dividers resize and are remembered, and pictures load only on "Show picture". Tests 191/191, build and smoke PASS. Open: mouse dragging and the larger picture view not tried by hand. See `TEST_LOG.md` V1.8.3.
-- **V1.8.2-1** (Art Director, 2026-12-23). Honey brief in `notes/Art Brief.md` ("V1.8.2: living honey").
-- **V1.8.2-2** (Builder, 2026-12-23). Living honey on its own layer (moving lip, drops that swell, break and splash, glints and ooze, cold colours in the Heat map) and an "Animations" setting (Full, Light, Off). Tests 185/185, build and smoke PASS. Open: CPU cost is about +7% of one core (target "a few percent"); Light would be cheaper, not measured. Motion not watched by eye. See `TEST_LOG.md` V1.8.2.
-- **V1.8.0-1 to V1.8.0-4** (Art Director and Builder, 2026-12-23). "Context" is now "Usage": average and top session, "In every session" podium, "Top monthly token usage" from the session logs (worker thread, numbers only), "Only when used" behind a button, new podium art. Tests 179/179, build and smoke PASS. Open: not yet run on the real session logs; narrow window and entrance animation not watched. See `TEST_LOG.md` V1.8.0.
-- **V1.7.2-1, V1.7.2-2** (Builder, 2026-12-23). Moves and renames are recognised (also 5 s apart) and a worker bee carries the cell to its new place; flip for a rename in place, highlight only with reduced motion. Tests 176/176, build and smoke PASS. Open: the smoke carries a drawn copy only (no real file is moved); a real move in the running app, far-zoom trail and flip not watched. See `TEST_LOG.md` V1.7.2.
-- **V1.7.1-1, V1.7.1-2** (Builder, 2026-12-23). Delete and Empty inside `_to_delete` only, to the Recycle Bin, after a confirm. Tests 167/167, build and smoke PASS. Open: no real delete tried by hand; the log is in The Hive's app data. See `TEST_LOG.md` V1.7.1.
-- **V1.7.0-1 to V1.7.0-3** (Builder, 2026-12-23). The queen's suggestions: rules, bubble and list, Send to dashboard. Tests 160/160, build and smoke PASS. Open: a real send to the vault, Later and Dismiss by hand and the bubble folding while real bees work not tried. See `TEST_LOG.md` V1.7.0.
-- **V1.6.6-1 to V1.6.6-4** (Builder, 2026-12-23). Queen rests and lays at the core, group labels centered, the camera follows the idle queen, queen messages with a Settings switch. Build PASS, tests 152/152, smoke OK, screenshots seen. Open: motion and message pacing not watched by a person; at near zoom the bubble may cover a tile's file name. See `TEST_LOG.md` V1.6.6.
-- **V1.6.3-1** (Builder, 2026-12-23). Network Dashboard button right of the version number: already built (`app/src/main/dashboard-open.ts`, `renderer/panes/DashboardButton.tsx`); the two checks that failed in its own run passed in the V1.6.4 run (147/147, smoke OK). Open: switching between the two real windows not tried. See `TEST_LOG.md` V1.6.3.
-- **V1.6.4-1 to V1.6.4-5** (Builder, 2026-12-23). Bees walk on their cell, read and edit cells each have their own animation (rings now also show on a folded folder), the queen orbits, Snap to action zooms in while she builds, three quiet bee sounds with their own volume. Tests 147/147, build and smoke PASS. Open: sounds not heard by a person; the screenshot shows the edit highlight, not the read sweep. See `TEST_LOG.md` V1.6.4.
-- **V1.6.2-1** (Art Director, 2026-12-23). Bee section of `notes/Art Brief.md` rewritten: queen and visiting bee from the worker model, and the queen building a new cell.
-- **V1.6.2-2, V1.6.2-3** (Builder, 2026-12-23). Queen and visitor drawn from the worker, bees named Forager, Guard or House bee, the queen builds the cell of a new file (`honey/build.ts`, `honey/build-art.ts`). Tests 138/138, build and smoke PASS. See `TEST_LOG.md` V1.6.2.
-- **V1.6.1-1** (Builder, 2026-12-22). Farthest zoom (and fit) shows only the root projects: one border and a name each; folder names, file names and folder borders fade in between 1.05x and 1.5x of the fitted view (`honey/far.ts`). Short change rings on a folder still show when a file in it changes. Tests 133/133, build and smoke PASS. See `TEST_LOG.md` V1.6.1.
-- **V1.6.0-2, V1.6.0-3, V1.6.0-4** (Builder, 2026-12-22, Opus). R1 Status now panel, worker, drone and queen bees, Snap to action. Tests 130/130, build and smoke PASS. See `TEST_LOG.md` V1.6.0.
-- **V1.5.4-1** (Builder, 2026-12-22, Opus). Restart to update button. Tests 122/122, build and smoke PASS. See `TEST_LOG.md` V1.5.4.
-- **V1.5.3-1** (Builder, 2026-12-22, Opus). Custom window frame, thermal heat map, file-type legend bottom right of the map, Select all in Problems. Tests 117/117, build and smoke PASS. See `TEST_LOG.md` V1.5.3.
-- **V1.5.2-1** (Builder, 2026-12-22, Opus). Context view is a token podium (top 3 with coin art, 4 to 10 as panels, More pop-up), and scrolled cards no longer show under the view switch. Tests 116/116, build and smoke PASS. See `TEST_LOG.md` V1.5.2.
-- **V1.5.1-1** (Builder, 2026-12-22, Opus). Dashboard sounds, Refresh and Full screen buttons, opens full screen. Tests 115/115, build and smoke PASS. See `TEST_LOG.md` V1.5.1.
-- **V1.5.0-1** (Builder, 2026-12-22, Opus). R1 Read-only MCP server for Claude, Context cost view, bee detail cards, Problems view that queues a Debugger task (the app's only vault write). Tests 111/111, build and smoke PASS. See `TEST_LOG.md` V1.5.0.
-- **V1.4.0-1** (Builder, 2026-12-22, Opus). R1 Zoom limits with fit and zoom buttons, Heat map view replaces the treemap, expanding rings on changed tiles and tree icons instead of glow. Tests 92/92, build and smoke PASS. See `TEST_LOG.md` V1.4.0.
-- Older Done items (12, V1.3.0 and earlier) moved out on 2026-12-23: see [[Tweaks Done Archive 2026-12-23 2]] in notes/History.
+- Older Done items (28 lines, V1.6.5 back to V1.4.0) moved out on 2026-12-23: see [[Tweaks Done Archive 2026-12-23 3]] in notes/History.- Older Done items (12, V1.3.0 and earlier) moved out on 2026-12-23: see [[Tweaks Done Archive 2026-12-23 2]] in notes/History.
 - Older Done items (9, all 2026-12-20) moved out on 2026-12-23: see [[Tweaks Done Archive 2026-12-23]] in notes/History.
