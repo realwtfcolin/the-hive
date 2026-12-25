@@ -66,6 +66,7 @@
 .says-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .says-all { margin-top: 6px; padding: 2px 0; border: 0; background: none; color: #5a3000; font: inherit; font-size: var(--fs-xs); text-decoration: underline; cursor: pointer; }
 .queen-mark { position: absolute; top: 0; left: 0; z-index: 1; min-width: 24px; height: 24px; padding: 0 6px; border: var(--bw-strong) solid #6d3a05; border-radius: 12px; background: #fffbe8; color: #140b00; font: inherit; font-size: var(--fs-xs); font-weight: 700; cursor: pointer; }
+.queen-over { position: absolute; top: 0; left: 0; z-index: 1; pointer-events: none; }
 .says-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .says-list ul { list-style: none; margin: var(--s3) 0 0; padding: 0; max-height: 56vh; overflow: auto; }
 .says-list li { padding: var(--s3) 0; border-top: 1px solid var(--line); }

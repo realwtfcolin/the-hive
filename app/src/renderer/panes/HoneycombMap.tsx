@@ -50,6 +50,7 @@ declare global {
     __hiveMapCost?: (n: number, bare: boolean) => number;
     __hiveMapCarry?: (from: string, to: string) => void;
     __hiveMapPath?: (n: number) => void;
+    __hiveMapUnderMark?: (on: boolean) => void;
     __hiveMapState?: () => { carrying: number;glowing: string[]; ringing: boolean; moving: boolean; twinkling: number; bees: unknown[]; queen: { sx: number; sy: number; watching: boolean; laying: boolean }; following: boolean; tiles: Record<string, [number, number]> } | null;
   }
 }
@@ -65,7 +66,8 @@ export function HoneycombMap({ root, projectId, heatOn, links, selectedRel, onOp
   const map = useMemo(() => {
     if (!root) return (last.current = null);
     const old = last.current;
-    const next = (old && old.links === links && old.name === root.name && evolveHoneycomb(old.map, root, links)) || buildHoneycomb(root, links);
+    const prev = old?.name === root.name ? old.map : undefined; // afresh, but every project stays about where it was
+    const next = (prev && old!.links === links && evolveHoneycomb(prev, root, links)) || buildHoneycomb(root, links, prev);
     last.current = { map: next, links, name: root.name };
     return next;
   }, [root, links]);
@@ -339,6 +341,12 @@ export function HoneycombMap({ root, projectId, heatOn, links, selectedRel, onOp
     window.__hiveMapCost = (n, bare) => paint.current?.demoCost(n, bare) ?? 0;
     window.__hiveMapCarry = (from, to) => paint.current?.demoCarry(from, to);
     window.__hiveMapPath = (n) => paint.current?.demoPath(n);
+    window.__hiveMapUnderMark = (on) => {
+      const p = paint.current;
+      if (!p) return;
+      p.demoUnder = on;
+      p.repaint();
+    };
     window.__hiveMapState = () => {
       const m = live.current.map;
       const resting = m?.cells.filter((c) => c.rel.endsWith('.md') && detailFor(c.rel) === 5).map((c) => c.rel); // tiles with the still bee
@@ -352,6 +360,7 @@ export function HoneycombMap({ root, projectId, heatOn, links, selectedRel, onOp
       delete window.__hiveMapIdle;
       delete window.__hiveMapCarry;
       delete window.__hiveMapPath;
+      delete window.__hiveMapUnderMark;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

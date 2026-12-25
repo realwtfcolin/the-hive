@@ -23,8 +23,8 @@ describe('the hive round the map (V1.9.0)', () => {
       for (let i = 0; i < 6; i++) expect(inCavity(h, x + Math.cos((i * Math.PI) / 3) * 2.9 * R, y + Math.sin((i * Math.PI) / 3) * 2.9 * R)).toBe(true);
     }
     expect(h.b).toBeGreaterThanOrEqual(14 * R);
-    expect(h.a / h.b).toBeGreaterThanOrEqual(0.85 - 1e-9);
-    expect(h.a / h.b).toBeLessThanOrEqual(1.35 + 1e-9);
+    expect(h.a / h.b).toBeGreaterThanOrEqual(0.68 - 1e-9); // taller than wide (V1.10.0), with its shell too
+    expect((h.a + thickness(h)) / (h.b + thickness(h))).toBeLessThanOrEqual(0.85);
   });
 
   it.each(shapes)('%s: the whole hive fits, and the furthest zoom leaves air round it', (_, cells) => {

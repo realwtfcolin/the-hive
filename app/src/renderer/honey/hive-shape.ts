@@ -9,6 +9,7 @@ const BULGE = 0.06; // fuller at the bottom
 const ROOM = 3 * HEX_SIZE; // the tile itself and two radii of room
 const LEAST = 14 * HEX_SIZE;
 const STEP = 1.03;
+const [SLIM, BROAD] = [0.68, 0.82]; // width to height: always taller than wide (V1.10.0)
 const AROUND = Array.from({ length: 12 }, (_, i) => [Math.cos((i * Math.PI) / 6) * ROOM, Math.sin((i * Math.PI) / 6) * ROOM] as const);
 
 export const thickness = (h: Hive): number => 0.13 * Math.min(h.a, h.b);
@@ -37,7 +38,7 @@ export function hiveFor(centres: ReadonlyArray<readonly [number, number]>): Hive
   let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const [x, y] of centres) [x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)];
   if (!centres.length) [x0, y0, x1, y1] = [0, 0, 0, 0];
-  const ratio = Math.max(0.85, Math.min(1.35, (x1 - x0 + Math.sqrt(3) * HEX_SIZE) / (y1 - y0 + 2 * HEX_SIZE)));
+  const ratio = Math.max(SLIM, Math.min(BROAD,(x1 - x0 + Math.sqrt(3) * HEX_SIZE) / (y1 - y0 + 2 * HEX_SIZE)));
   const [mx, my] = [(x0 + x1) / 2, (y0 + y1) / 2];
   const at = (b: number): Hive => ({ cx: mx, cy: my - 0.03 * b, a: b * ratio, b });
   const holds = (h: Hive): boolean =>

@@ -34,9 +34,34 @@ export function tidyShots(dir, move, keep = 2) {
   return done;
 }
 
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+/**
+ * V1.9.9: copies a run's pictures from `staging` to `dest`. A failed run keeps all of them; a passing one only those
+ * whose name (without the version) holds a part listed in `names`. A part that matches nothing fails the run.
+ */
+export function keepShots(staging, dest, names, passed, move) {
+  const all = fs.existsSync(staging) ? fs.readdirSync(staging).filter((f) => f.endsWith('.png')) : [];
+  const label = (f) => f.replace(/^(?:V\d+\.\d+\.\d+|R\d+b?)-/, '').slice(0, -4);
+  const list = names ?? [];
+  const unmatched = passed ? list.filter((n) => !all.some((f) => label(f).includes(n))) : [];
+  const whole = !passed || unmatched.length > 0;
+  const keep = whole ? all : all.filter((f) => list.some((n) => label(f).includes(n)));
+  if (keep.length) fs.mkdirSync(dest, { recursive: true });
+  for (const f of keep) fs.copyFileSync(path.join(staging, f), path.join(dest, f));
+  // What an earlier, failed run of this version left behind is not part of a passing set.
+  const refused = [];
+  for (const f of whole || !move ? [] : all.filter((x) => !keep.includes(x) && fs.existsSync(path.join(dest, x)))) {
+    const r = move(path.join(dest, f));
+    if (!r.ok) {
+      refused.push(`${f}: ${r.msg}`);
+      break;
+    }
+  }
+  return { kept: keep.length, total: all.length, unmatched, refused };
+}
 
-export async function checkMoves(root) {
+const wait = (ms) =>new Promise((r) => setTimeout(r, ms));
+
+export async function checkMoves(root, staging) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'the-hive-moves-'));
   const vault = path.join(home, 'Documents', "Colin's Dome");
   const dataDir = path.join(home, 'data');
@@ -112,10 +137,9 @@ export async function checkMoves(root) {
   if (!exited) child.kill();
   await wait(500);
   const shots = path.join(dataDir, 'ui-smoke');
-  const dest = path.join(root, '..', 'references', 'ui-smoke');
   const pictures = fs.existsSync(shots) ? fs.readdirSync(shots) : [];
-  fs.mkdirSync(dest, { recursive: true });
-  for (const f of pictures) fs.copyFileSync(path.join(shots, f), path.join(dest, f));
+  fs.mkdirSync(staging, { recursive: true });
+  for (const f of pictures) fs.copyFileSync(path.join(shots, f), path.join(staging, f));
   fs.rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
   for (const [name, problems] of results) console.log(`${problems.length ? 'FAIL' : 'ok  '} move: ${name}${problems.length ? ` (${problems.join('; ')})` : ''}`);
   const ok = results.length === 10 && results.every(([, p]) => !p.length) && pictures.length === 2;

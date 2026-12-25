@@ -157,11 +157,13 @@ export function collectSections(root: TreeNode, links: ReadonlyArray<readonly [s
   return secs;
 }
 
-/** A fresh map of the whole tree. */
-export function buildHoneycomb(root: TreeNode, links: ReadonlyArray<readonly [string, string]> = []): HoneyMap {
+/** A fresh map of the whole tree. With `prev`, the map that was on screen, every project stays about where it was. */
+export function buildHoneycomb(root: TreeNode, links: ReadonlyArray<readonly [string, string]> = [], prev?: HoneyMap): HoneyMap {
   const secs = collectSections(root, links);
   const shapes = secs.map((s) => hexShape(1 + s.items.length));
-  return assemble(secs, placeSections(secs.map((s) => s.parent), secs.map((s) => projectKey(s.rel)), secs.map((s) => s.items.length), shapes));
+  const was = new Map<string, Cell2>();
+  prev?.projects.forEach((p, i) => p.cells && was.set(p.key, middleOf(prev.cells.filter((c) => c.project === i).map((c) => [c.q, c.r]))));
+  return assemble(secs, placeSections(secs.map((s) => s.parent), secs.map((s) => projectKey(s.rel)), secs.map((s) => s.items.length), shapes, was));
 }
 
 /** The finished map: coords[section] = the folder's hex, then one hex per item. */
@@ -252,20 +254,25 @@ export interface Patch {
 }
 export const num = (q: number, r: number): number => q * 100_000 + r;
 export const shift = (cells: Cell2[], [q, r]: Cell2): Cell2[] => cells.map(([a, b]) => [a + q, b + r] as Cell2);
+const middleOf = (cells: Cell2[]): Cell2 => cells.reduce((m, c) => [m[0] + c[0] / cells.length, m[1] + c[1] / cells.length], [0, 0]);
 export const addTo = (p: Patch, cells: Cell2[]): void => cells.forEach((c) => (p.cells.push(c), p.taken.add(num(c[0], c[1]))));
+
+/** Width to height of the finished map (V1.10.0): a beehive is taller than it is wide. */
+export const TALL = 0.75;
 
 /**
  * The free spot for `cells` that touches one of `from`: nearest to `target`, with `pull` hexes of distance forgiven per
  * shared edge and `cost` hexes added. Only spots within `slack` hexes of the nearest one are compared. Null when
- * nothing fits there.
+ * nothing fits there. `tall` is the width to height it grows towards: a hex sideways counts for more than one up or down.
  */
-export function bestSpot(cells: Cell2[], from: Cell2[], onto: Patch, target: Cell2, pull: number, slack = Infinity, cost?: (at: Cell2) => number): Cell2 | null {
+export function bestSpot(cells: Cell2[], from: Cell2[], onto: Patch, target: Cell2, pull: number, slack = Infinity, cost?: (at: Cell2) => number, tall = TALL): Cell2 | null {
+  const [across, along] = [1 / Math.sqrt(tall), Math.sqrt(tall)];
   const inside = new Set(cells.map(([q, r]) => num(q, r)));
   const rim = cells.filter(([q, r]) => DIRS.some(([a, b]) => !inside.has(num(q + a, r + b))));
   // The cell across every outer edge (a cell that faces two edges is in here twice).
   const outline = rim.flatMap(([q, r]) => DIRS.map(([a, b]) => [q + a, r + b] as Cell2).filter(([a, b]) => !inside.has(num(a, b))));
   const edges = outline.length;
-  const mean = cells.reduce((m, c) => [m[0] + c[0] / cells.length, m[1] + c[1] / cells.length], [0, 0]);
+  const mean = middleOf(cells);
   const free = new Map<number, Cell2>();
   for (const [q, r] of from)
     for (const [a, b] of DIRS) if (!onto.taken.has(num(q + a, r + b))) free.set(num(q + a, r + b), [q + a, r + b]);
@@ -278,7 +285,7 @@ export function bestSpot(cells: Cell2[], from: Cell2[], onto: Patch, target: Cel
       if (tried.has(num(q, r))) continue;
       tried.add(num(q, r));
       const [x, y] = axialToPixel(q + mean[0] - target[0], r + mean[1] - target[1], 1);
-      spots.push([q, r, Math.hypot(x, y)]);
+      spots.push([q, r, Math.hypot(x * across, y * along)]);
     }
   }
   const fits = (q: number, r: number): boolean => !cells.some(([a, b]) => onto.taken.has(num(q + a, r + b)));
@@ -367,12 +374,26 @@ function growPiece(steps: Step[], shapes: Cell2[][], [spare, ownRoom, pull]: num
   return { coords, score: 2 * apart + 36 - covered.size };
 }
 
+/** Half the height of the smallest barrel, TALL wide for its height, that holds these cells. Smaller = a better fit. */
+function barrel(cells: Cell2[]): number {
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+  const at = cells.map(([q, r]) => axialToPixel(q, r, 1));
+  for (const [x, y] of at) [x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)];
+  const [mx, my] = [(x0 + x1) / 2, (y0 + y1) / 2];
+  return at.reduce((most, [x, y]) => Math.max(most, (Math.abs(x - mx) / TALL) ** 2.5 + Math.abs(y - my) ** 2.5), 0) ** 0.4;
+}
+
+/** How strongly the projects are stacked upwards and downwards; the packing that fits a tall hive best is used. */
+const STACKS = [TALL, 0.6, 0.45, 0.9];
+const WORSE = 1.12; // how much bigger the hive may be for keeping the projects where they were
+
 /**
  * Where every section's cells go: one list of axial cells per section (index = section id). Each project is grown on its
  * own from its biggest folder outwards (see growOrder and growPiece), with the weights that suit it best. The finished
- * projects are then packed against each other: loose folders first, then the biggest.
+ * projects are then packed against each other, above and below before beside: loose folders first, then the biggest.
+ * `was` = the middle of each project on the map before: they stay there, unless that no longer makes a good hive.
  */
-function placeSections(parent: number[], project: string[], items: number[], shapes: Cell2[][]): Cell2[][] {
+function placeSections(parent: number[], project: string[], items: number[], shapes: Cell2[][], was: Map<string, Cell2>): Cell2[][] {
   const size = new Map<string, number>();
   project.forEach((p, i) => size.set(p, (size.get(p) ?? 0) + shapes[i].length));
   const rank = [...size.keys()].sort((a, b) => Number(b === '') - Number(a === '') || size.get(b)! - size.get(a)! || a.localeCompare(b));
@@ -392,17 +413,27 @@ function placeSections(parent: number[], project: string[], items: number[], sha
     pieces.get(project[steps[0].id])!.push(steps.map((s) => s.id));
   }
 
-  const dock = (list: number[], onto: Patch): void => {
-    const spot = onto.cells.length ? bestSpot(list.flatMap((id) => coords[id]), onto.cells, onto, [0, 0], 0.6, 4)! : ([0, 0] as Cell2);
-    for (const id of list) addTo(onto, (coords[id] = shift(coords[id], spot)));
+  const pack = (tall: number, stay?: Map<string, Cell2>): { coords: Cell2[][]; size: number } => {
+    const placed = [...coords];
+    const dock = (list: number[], onto: Patch, old?: Cell2): void => {
+      const cells = list.flatMap((id) => placed[id]);
+      const mid = middleOf(cells);
+      const spot: Cell2 = onto.cells.length
+        ? bestSpot(cells, onto.cells, onto, old ?? [0, 0], old ? 0 : 0.6, old ? Infinity : 4, undefined, tall)!
+        : old ? [Math.round(old[0] - mid[0]), Math.round(old[1] - mid[1])] : [0, 0];
+      for (const id of list) addTo(onto, (placed[id] = shift(placed[id], spot)));
+    };
+    const map: Patch = { cells: [], taken: new Set() };
+    for (const p of rank) {
+      const group: Patch = { cells: [], taken: new Set() };
+      for (const list of pieces.get(p)!) dock(list, group);
+      dock(pieces.get(p)!.flat(), map, stay?.get(p));
+    }
+    return { coords: placed, size: barrel(map.cells) };
   };
-  const map: Patch = { cells: [], taken: new Set() };
-  for (const p of rank) {
-    const group: Patch = { cells: [], taken: new Set() };
-    for (const list of pieces.get(p)!) dock(list, group);
-    dock(pieces.get(p)!.flat(), map);
-  }
-  return coords;
+  const fresh = STACKS.map((tall) => pack(tall)).reduce((best, other) => (other.size < best.size - 1e-6 ? other : best));
+  const same = was.size ? pack(TALL, was) : fresh;
+  return same.size <= fresh.size * WORSE ? same.coords : fresh.coords;
 }
 
 /** Counts for the "everything is on the map" check. */

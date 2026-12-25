@@ -6,7 +6,8 @@ import os from 'node:os';
 import fs from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import zlib from 'node:zlib';
-import { checkMoves, tidyShots } from './smoke-moves.mjs';
+import { checkMoves, keepShots, tidyShots } from './smoke-moves.mjs';
+import { readIco } from './make-icon.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const electronPath = createRequire(import.meta.url)('electron');
@@ -30,7 +31,7 @@ for (let i = 1; i <= 12; i++) {
 }
 
 // V1.8.6: the picture the smoke opens is one it makes itself (a honey-coloured square), part of this version's set.
-const version = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
+const { version, smokeKeep } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 const chunk = (type, data) => {
   const body = Buffer.concat([Buffer.from(type), data]);
   const u32 = (n) => Buffer.from([n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]);
@@ -57,16 +58,23 @@ const timer = setTimeout(() => { child.kill(); }, 240000); // the whole-vault ma
 child.on('exit', async (code) => {
   clearTimeout(timer);
   const line = out.split(/\r?\n/).find((l) => l.startsWith('SMOKE:'));
-  // R12 screenshots: main may only write inside its data dir, so copy them out before cleaning up.
+  // R12 screenshots: main may only write inside its data dir. V1.9.9: they stay there until the run's result is known.
   const shots = path.join(dataDir, 'ui-smoke');
   const dest = path.join(root, '..', 'references', 'ui-smoke');
-  if (fs.existsSync(shots)) {
-    fs.mkdirSync(dest, { recursive: true });
-    for (const f of fs.readdirSync(shots)) if (f.endsWith('.png')) fs.copyFileSync(path.join(shots, f), path.join(dest, f));
+  fs.mkdirSync(shots, { recursive: true });
+  fs.copyFileSync(sample, path.join(shots, path.basename(sample)));
+  // V1.9.12: the icon exactly as build/icon.ico holds it.
+  for (const { size, png } of readIco(fs.readFileSync(path.join(root, 'build', 'icon.ico')))) {
+    if ([16, 32, 256].includes(size)) fs.writeFileSync(path.join(shots, `V${version}-icon-${size}.png`), png);
   }
-  fs.rmSync(dataDir, { recursive: true, force: true });
+  fs.rmSync(sample); // made by this script; it comes back with the set if the set is kept
   fs.rmSync(codeSample, { force: true });
-  if (!line) { console.error('SMOKE FAILED: no result line. Output:\n' + out); process.exit(1); }
+  if (!line) {
+    keepShots(shots, dest, smokeKeep, false);
+    fs.rmSync(dataDir, { recursive: true, force: true });
+    console.error('SMOKE FAILED: no result line. Output:\n' + out);
+    process.exit(1);
+  }
   const r = JSON.parse(line.slice(6));
   console.log(JSON.stringify({ ...r, text: r.text?.slice(0, 400) }, null, 2));
   const base = !r.error && r.text.includes('The Hive') && r.text.includes(r.version) && r.csp.includes("connect-src 'none'") &&
@@ -87,6 +95,7 @@ child.on('exit', async (code) => {
     'the queen is there and says who she is': m.v16?.queen?.startsWith('Queen bee') && m.v16.queen.includes('The Assistant') && /Watching|Building/.test(m.v16.queen), // the live vault can gain files mid-run
     'snap to action: on at start, then off and on by the button, fits what is worked on': m.v16?.snapAtStart === true && m.v16.offFirst === true && m.v16.snapped.following === true && m.v16.snapped.inView === true,
     'the idle queen lays at the core': m.v16?.laying === true,
+    'a bee over the suggestion button is drawn on top of it': m.v16?.overMark === true,
     'panes resize and reset, and a picture loads only on click': m.v16?.layout?.widthAfter > m.v16.layout.widthBefore && m.v16.layout.widthReset === m.v16.layout.widthBefore && m.v16.layout.unread === true && m.v16.layout.picture === true,
     'code is coloured: TypeScript, CSS and a note’s fenced blocks': m.v16?.coloured?.length === 3 && m.v16.coloured.every((n) => n > 5),
     'the queen suggests: marker, sidebar card, list, confirm': m.v16?.says?.mark === true && m.v16.says.card === true &&m.v16.suggested > 0 && m.v16.suggestLine.startsWith('- Suggested by The Hive:'),
@@ -100,7 +109,7 @@ child.on('exit', async (code) => {
     'tree unchanged after click': m.treeRows > 0 && m.treeSameAfterClick === true,
     'Escape cleared + zoomed back out': !!m.out && m.out.scale < m.after.scale && m.out.zoomedComb === -1 && (m.out.hoverComb >= 0 || m.out.lit === 0),
     'tree unchanged after Escape': m.treeSameAfterEsc === true,
-    'screenshot saved': [`whole`, `zoomed`].every((n) => fs.existsSync(path.join(dest, `${r.version}-honeycomb-${n}.png`))),
+    'screenshot saved': [`whole`, `zoomed`].every((n) => fs.existsSync(path.join(shots, `${r.version}-honeycomb-${n}.png`))),
     'zoom out stops just past the edges': m.v14?.far < m.v14?.home && m.v14?.far > m.v14?.home * 0.75,
     'fit button brings the whole hive back': Math.abs(m.v14?.fitted / m.v14?.home - 1) < 0.02,
     'heat map shows with its scale': !!m.v14?.legend?.includes('last 7 days'),
@@ -122,16 +131,25 @@ child.on('exit', async (code) => {
     'axe: no serious violations':r.r11?.violations?.length === 0,
     'keyboard reaches every pane': r.r11?.missed?.length === 0,
     'arrow keys move the tree selection': r.r11?.arrows === true,
-    'keyboard opens and closes settings': r.r11?.settings === true,
+    'keyboard opens settings': r.r11?.settingsOpened === true,
+    'keyboard closes settings': r.r11?.settingsClosed === true,
   };
   for (const [k, v] of Object.entries(checks)) console.log(`${v ? 'ok  ' : 'FAIL'} ${k}`);
-  const moves = await checkMoves(root); // V1.8.5: real moves, on a temporary vault
-  // V1.8.6: all screenshots are saved; keep the two newest sets, move the rest to the vault's _to_delete.
+  const moves = await checkMoves(root, shots); // V1.8.5: real moves, on a temporary vault
+  // V1.9.9: a failed run keeps every picture, a passing one only those listed in package.json "smokeKeep".
+  // V1.8.6: keep the two newest sets, move the rest to the vault's _to_delete.
   const { moveToDelete } = await import(pathToFileURL(path.join(vault, 'Claude', 'Automation', 'move-to-delete.mjs')).href);
-  const tidy = tidyShots(dest, (file) => moveToDelete(file, vault));
+  const move = (file) => moveToDelete(file, vault);
+  const passed = base && moves && Object.values(checks).every(Boolean);
+  const pictures = keepShots(shots, dest, smokeKeep, passed, move);
+  fs.rmSync(dataDir, { recursive: true, force: true });
+  console.log(`screenshots kept: ${pictures.kept} of ${pictures.total}`);
+  for (const n of pictures.unmatched) console.log(`FAIL smokeKeep matches no picture: ${n}`);
+  for (const why of pictures.refused) console.log(`FAIL move refused: ${why}`);
+  const tidy = fs.existsSync(dest) ? tidyShots(dest, move) : { moved: 0, bytes: 0, refused: [] };
   console.log(`old screenshots moved to _to_delete: ${tidy.moved} (${(tidy.bytes / 1e6).toFixed(1)} MB)`);
   for (const why of tidy.refused) console.log(`FAIL move refused: ${why}`);
-  const ok = base && moves && !tidy.refused.length && Object.values(checks).every(Boolean);
+  const ok = passed && !pictures.unmatched.length && !pictures.refused.length && !tidy.refused.length;
   console.log(ok ? 'SMOKE OK' : 'SMOKE FAILED');
   process.exit(ok ? 0 : 1);
 });

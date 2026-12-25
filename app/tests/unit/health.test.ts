@@ -19,6 +19,11 @@ describe('memory health', () => {
     expect(h).toEqual({ orphans: 1, duplicates: 1, warnings: 2 });
   });
 
+  it('does not count an embed of an existing picture as a broken link', () => {
+    const h = computeHealth([doc('a/one.md', '![[sub/photo.png]] [[b]]'), doc('a/sub/photo.png'), doc('b.md', '[[one]]')]);
+    expect(h.warnings).toBe(0);
+  });
+
   it('ignores the trash folder', () => {
     const h = computeHealth([doc('_to_delete/old.md', '[[gone]]'), doc('_to_delete/x/old2.md', words), doc('keep.md', words)]);
     expect(h).toEqual({ orphans: 1, duplicates: 0, warnings: 0 });

@@ -52,6 +52,7 @@ export function createMainWindow(saved: WindowState | null = null): BrowserWindo
     minHeight: 600,
     backgroundColor: '#07090d',
     title: `The Hive ${VERSION_LABEL}`,
+    icon: path.join(__dirname, '..', 'icon.ico'), // window and taskbar; made from build/icon.svg by scripts/make-icon.mjs
     show: false,
     autoHideMenuBar: true,
     // No Windows title bar: the app's own top bar is the drag area and the window buttons sit in it, in the app's colours, as in the

@@ -10,6 +10,7 @@ const exe = readdirSync(releaseDir).filter((f) => /portable\.exe$/i.test(f)).sor
 if (!exe) throw new Error('No portable exe in ' + releaseDir)
 const target = join(releaseDir, exe)
 const lnk = join(homedir(), 'Desktop', 'The Hive.lnk')
-const ps = `$s=(New-Object -ComObject WScript.Shell).CreateShortcut('${lnk.replace(/'/g, "''")}');$s.TargetPath='${target.replace(/'/g, "''")}';$s.WorkingDirectory='${releaseDir.replace(/'/g, "''")}';$s.Save()`
+const icon = resolve(import.meta.dirname, '..', 'build', 'icon.ico')
+const ps =`$s=(New-Object -ComObject WScript.Shell).CreateShortcut('${lnk.replace(/'/g, "''")}');$s.TargetPath='${target.replace(/'/g, "''")}';$s.WorkingDirectory='${releaseDir.replace(/'/g, "''")}';$s.IconLocation='${icon.replace(/'/g, "''")},0';$s.Save()`
 execFileSync('powershell.exe', ['-NoProfile', '-Command', ps], { stdio: 'inherit' })
 console.log('Shortcut created:', lnk, '->', target)

@@ -176,6 +176,17 @@ describe('bees (V1.3.0)', () => {
     expect(painter + src('bee-art.ts')).not.toMatch(/drifter|dark: true/i);
   });
 
+  it('draws the bees once more on a click-through canvas above the suggestion button', () => {
+    const src = (path: string): string => fs.readFileSync(new URL(`../../src/renderer/${path}`, import.meta.url), 'utf8');
+    const mark = src('panes/QueenMark.tsx');
+    expect(mark.indexOf('className="queen-over"')).toBeGreaterThan(mark.indexOf('className="queen-mark"'));
+    expect(src('app/panels.css')).toMatch(/\.queen-over \{[^}]*z-index: 1;[^}]*pointer-events: none;/);
+    const painter = src('honey/painter.ts');
+    const over = painter.slice(painter.indexOf('drawOverMark(this.markerOver'));
+    expect(over.indexOf('drawBees(top,')).toBeGreaterThan(-1);
+    expect(over.indexOf('drawQueen(top,')).toBeGreaterThan(over.indexOf('drawBees(top,'));
+  });
+
   it('sits still with reduced motion, and finds the folder of a file that is gone', () => {
     const s = new Swarm();
     s.setAgents([work('1', 'a/y.md', 'write', T0)], T0);

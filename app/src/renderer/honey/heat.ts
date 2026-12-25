@@ -1,6 +1,6 @@
 // The heat map: the same tiles as a thermal camera would see them. No changes = cold blue, then magenta, orange, yellow and
 // nearly white by how often they changed; the hive behind them is colder still.
-// Zoomed out a whole folder has one colour, zoomed in every file has its own.
+// Every file has its own colour at every zoom; a folder's own tile shows its total.
 import { HEX_SIZE, type HexCell, type HoneyMap } from '../panes/honeycomb-layout';
 import { hexTrace } from './ink';
 import { alphaOf, onScreen, pickedProject, TILE, type Scene, type Shot } from './scene';
@@ -66,13 +66,12 @@ const flat = (g: Ctx, s: Shot, colour: string): void => {
   g.fillRect(0, 0, s.w, s.h);
 };
 
-/** Share of each file's own colour in its tile: 0 = one colour per folder (far out), 1 = one per file (close up). */
-const nearness = (s: Shot): number => Math.max(0, Math.min(1, (HEX_SIZE * s.view.k - 13) / 8));
-function colourOf(c: HexCell, sc: Scene, heat: Heat, near: number): Rgb {
+/** A folder's own tile shows the folder total, a file's tile its own changes, the same at every zoom. */
+function colourOf(c: HexCell, sc: Scene, heat: Heat): Rgb {
   const { combs, cells } = sc.map;
-  const warm = (t: number): Rgb => (t > 0 ? warmth(t) : rgb(COLD));
-  const folder = warm(heatOf(heat.combs[c.comb], FOLDER_TOP));
-  return near === 0 || c === cells[combs[c.comb].cells[0]] ? folder : mix(folder, warm(heatOf(heat.cells.get(c) ?? 0, FILE_TOP)), near);
+  const own = c === cells[combs[c.comb].cells[0]];
+  const t = own ? heatOf(heat.combs[c.comb], FOLDER_TOP) : heatOf(heat.cells.get(c) ?? 0, FILE_TOP);
+  return t > 0 ? warmth(t) : rgb(COLD);
 }
 
 /** Dark or white, whichever reads better on that tile. */
@@ -80,21 +79,20 @@ export function inkOn(c: Rgb): string {
   const [r, g, b] = c.map((v) => ((v * 0.92) / 255) ** 2.2);
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.19 ? '#140b00' : '#ffffff';
 }
-export const inkFor = (sc: Scene, heat: Heat) => (c: HexCell): string => inkOn(colourOf(c, sc, heat, 1));
+export const inkFor = (sc: Scene, heat: Heat) => (c: HexCell): string => inkOn(colourOf(c, sc, heat));
 
 /** Turns the three finished layers into the thermal picture. */
 export function toThermal(back: Ctx, tiles: Ctx, text: Ctx, spare: HTMLCanvasElement, sc: Scene, s: Shot, heat: Heat): void {
   recolour(back, spare, 0.95, () => flat(back, s, DEEP));
   recolour(text, spare, 1, () => flat(text, s, '#ece8ff'));
   const rs = HEX_SIZE * s.view.k;
-  const near = nearness(s);
   const cold = css(rgb(COLD));
   const warm: Array<[HexCell, number, number, string]> = [];
   if (s.grow === Infinity) {
     for (const c of sc.map.cells) {
       const [x, y] = onScreen(s, c);
       if (x < -rs || y < -rs || x > s.w + rs || y > s.h + rs) continue;
-      const colour = css(colourOf(c, sc, heat, near));
+      const colour = css(colourOf(c, sc, heat));
       if (colour !== cold) warm.push([c, x, y, colour]);
     }
   }

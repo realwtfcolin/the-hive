@@ -1,6 +1,7 @@
 // Broken links, orphan notes and frontmatter that cannot be read. Pure.
 import { createHash } from 'node:crypto';
 import { buildGraph } from './graph-builder';
+import { buildLinkIndex, resolveLink } from './links';
 import { parseFrontmatter } from './parser';
 import { findOrphans, type SearchDoc } from './search';
 
@@ -20,6 +21,15 @@ function lineOf(text: string, target: string): number {
   return i + 1;
 }
 
+// The graph holds notes only, so a link to another file that exists (a picture, a PDF) is not broken.
+export function danglingLinks(docs: SearchDoc[]) {
+  const notes = docs.filter((d) => d.text !== undefined && /\.md$/i.test(d.rel));
+  const files = buildLinkIndex(docs.filter((d) => !/\.md$/i.test(d.rel)).map((d) => ({ id: d.rel, relPath: d.rel })));
+  return buildGraph(notes.map((n) => ({ id: n.rel, relPath: n.rel, text: n.text! }))).dangling.filter(
+    (d) => resolveLink({ target: d.target, syntax: 'wikilink' }, d.from, files).status === 'dangling',
+  );
+}
+
 export function listProblems(docs: SearchDoc[]): Problem[] {
   const notes = docs.filter((d) => d.text !== undefined && /\.md$/i.test(d.rel));
   const text = new Map(notes.map((d) => [d.rel, d.text!]));
@@ -28,7 +38,7 @@ export function listProblems(docs: SearchDoc[]): Problem[] {
     const key = keyOf(p.kind, p.rel, p.target ?? '');
     if (!out.has(key)) out.set(key, { key, ...p });
   };
-  for (const d of buildGraph(notes.map((n) => ({ id: n.rel, relPath: n.rel, text: n.text! }))).dangling) {
+  for (const d of danglingLinks(docs)) {
     add({ kind: 'link', rel: d.from, target: d.target, line: lineOf(text.get(d.from)!, d.target) || undefined });
   }
   for (const rel of [...findOrphans(docs)].sort()) add({ kind: 'orphan', rel });

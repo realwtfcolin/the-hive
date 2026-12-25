@@ -3,3 +3,14 @@ dist/
 dist-ui/
 .env
 *.log
+
+# Working files: kept on this computer, not part of the program (Colin, 2026-12-24)
+/notes/
+/references/ui-smoke/
+/TWEAKS.md
+/TEST_LOG.md
+/DECISIONS.md
+/PLAN.md
+/INTERVIEW.md
+/PROJECT_STATE.md
+*.tmp

@@ -4,7 +4,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { AppData } from '../../src/main/core/appdata';
 import { HeatLog } from '../../src/main/heat';
-import { COLD, FILE_TOP, heatColour, heatOf, inkOn, spreadHeat, STOPS } from '../../src/renderer/honey/heat';
+import { COLD, FILE_TOP, FOLDER_TOP, heatColour, heatOf, inkOn, spreadHeat, STOPS, toThermal } from '../../src/renderer/honey/heat';
+import type { Scene, Shot } from '../../src/renderer/honey/scene';
 import { clampView, fitView, zoomRange } from '../../src/renderer/honey/limits';
 import { buildHoneycomb } from '../../src/renderer/panes/honeycomb-layout';
 import { editedFiles, markedRows } from '../../src/renderer/panes/recent';
@@ -53,6 +54,25 @@ describe('heat counts (V1.4.0)', () => {
     const css = fs.readFileSync(path.resolve(__dirname, '../../src/renderer/design/tokens.css'), 'utf8');
     expect([css.match(/--heat-cold: (#\w+)/)![1], ...[...css.matchAll(/--heat-\d: (#\w+)/g)].map((m) => m[1])]).toEqual([COLD, ...STOPS]); // what the contrast check reads
     expect([inkOn([60, 63, 174]), inkOn([184, 26, 166]), inkOn([255, 225, 77])]).toEqual(['#ffffff', '#ffffff', '#140b00']);
+  });
+
+  it('keeps a file tile its own colour far out and close up (V1.9.8)', () => {
+    const file = (name: string) => ({ name, kind: 'file' as const });
+    const map = buildHoneycomb({ name: 'v', kind: 'folder', children: [{ name: 'a', kind: 'folder', children: [file('x'), file('y')] }] });
+    const heat = spreadHeat(map, [['a/x', 3], ['a/y', 100]]);
+    const drawn = (k: number): string[] => {
+      const fills: string[] = [];
+      const state: Record<string, unknown> = { canvas: { width: 1, height: 1 } };
+      const g = new Proxy(state, { get: (o, p: string) => (p in o ? o[p] : () => p === 'fill' && fills.push(o.fillStyle as string)) }) as unknown as CanvasRenderingContext2D;
+      const spare = { getContext: () => g } as unknown as HTMLCanvasElement;
+      const s = { view: { x: 0, y: 0, k }, w: 1e6, h: 1e6, grow: Infinity, picked: -1, project: -1, focus: 0 } as unknown as Shot;
+      toThermal(g, g, g, spare, { map } as unknown as Scene, s, heat);
+      return fills;
+    };
+    const far = drawn(0.1);
+    expect(far).toEqual(drawn(20));
+    expect(far).toContain(heatColour(heatOf(3, FILE_TOP))); // the file's own
+    expect(far).toContain(heatColour(heatOf(103, FOLDER_TOP))); // the folder's tile
   });
 
   it('marks a changed file in the tree, or the closed folder it is in', () => {

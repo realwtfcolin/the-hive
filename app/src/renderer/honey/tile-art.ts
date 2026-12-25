@@ -1,7 +1,7 @@
 // Honey-cell tile art (V1.1.0). Every tile is drawn once per colour, kind and size, then stamped onto the map with
 // drawImage, so 2,000 tiles cost 2,000 image copies and no gradients.
 import { at, bevel, css, hexTrace, LITE, random, S3, shade, sideLight, TAU, tone, toRgb, type Rgb } from './ink';
-import { drawMark, drawPattern, typeOf, type FileType } from './file-types';
+import { drawMark, drawPattern, languageOf, typeOf, type FileType } from './file-types';
 import { decorate, detailFor } from './tile-details';
 import { drawWash, variantFor, vary } from './variety';
 import type { StampKind } from './looks';
@@ -14,12 +14,13 @@ export interface TileArt {
   type: FileType;
   detail: number; // extra honey, see tile-details.ts
   variant: number; // shade and gradient, see variety.ts
+  lang?: string; // the language label of a code file
 }
 /** The art of the tile for a path; `fill` = its project's yellow at its depth. */
 export function artFor(rel: string, kind: TileKind, fill: string): TileArt {
   const variant = variantFor(rel);
   const file = kind === 'file';
-  return { fill: vary(fill, variant), kind, type: file ? typeOf(rel) : 'other', detail: file ? detailFor(rel) : 0, variant };
+  return { fill: vary(fill, variant), kind, type: file ? typeOf(rel) : 'other', detail: file ? detailFor(rel) : 0, variant, lang: file ? languageOf(rel) : '' };
 }
 /** A plain tile, for the legend. */
 export const plainArt = (fill: string, kind: TileKind, type: FileType = 'other'): TileArt => ({ fill, kind, type, detail: 0, variant: 0 });
@@ -127,7 +128,7 @@ function miniComb(g: Ctx, R: number, c: Rgb, rand: () => number, fine: boolean):
   }
 }
 
-function paint(g: Ctx, R: number, { fill, kind, type, detail, variant }: TileArt, stamp: StampKind, named: boolean): void {
+function paint(g: Ctx, R: number, { fill, kind, type, detail, variant, lang }: TileArt, stamp: StampKind, named: boolean): void {
   const c = toRgb(fill);
   const fine = R > 20;
   const rand = random(kind === 'folder' ? 131 : 97);
@@ -161,7 +162,7 @@ function paint(g: Ctx, R: number, { fill, kind, type, detail, variant }: TileArt
   g.restore();
   if (!fine) return;
   if (detail) decorate(g, R, c, detail);
-  if (kind === 'file' && named) drawMark(g, R, c, type);
+  if (kind === 'file' && named) drawMark(g, R, c, type, lang);
   let y = -R * 0.53;
   if (kind === 'folder') {
     g.beginPath();
@@ -186,7 +187,7 @@ let pixels = 0;
 /** The pre-drawn tile whose radius suits `px` device pixels. `named` = it is big enough to carry its name. */
 export function tileSprite(art: TileArt, stamp: StampKind, px: number, named = false): Sprite {
   const R = SIZES.find((s) => s >= px * 0.9) ?? SIZES[SIZES.length - 1];
-  const key = `${art.fill}${stamp}${art.kind}${art.type}${art.variant}${R > 20 ? art.detail : 0}${named}/${R}`;
+  const key = `${art.fill}${stamp}${art.kind}${art.type}${art.variant}${R > 20 ? art.detail : 0}${named}${named ? art.lang ?? '' : ''}/${R}`;
   let s = sprites.get(key);
   if (s) sprites.delete(key); // put back at the end: used just now
   else {

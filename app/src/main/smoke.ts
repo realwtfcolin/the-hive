@@ -60,15 +60,22 @@ async function accessibility(win: BrowserWindow, js: (code: string) => Promise<a
 
   // Settings: open with Enter, check it, close with Escape.
   await js("[...document.querySelectorAll('.toolbar button')].find((b) => b.textContent === 'Settings').focus()");
+  // A key sent to an unfocused window is lost, so take focus back before each one.
+  const refocus = (): void => {
+    win.focus();
+    win.webContents.focus();
+  };
+  refocus();
   await key('Enter');
-  await wait(300);
-  const opened = await js(DIALOG);
+  await until(js, DIALOG);
+  const opened = !!(await js(DIALOG));
   violations.push(...(await axe()));
+  refocus();
   await key('Escape');
-  await wait(300);
-  const closed = !(await js(DIALOG));
+  await until(js, `!(${DIALOG})`);
+  const closed = opened && !(await js(DIALOG));
 
-  return { violations, missed: PANES.filter((p) => !reached.has(p)), arrows: !!second && first !== second, settings: opened && closed };
+  return { violations, missed: PANES.filter((p) => !reached.has(p)), arrows: !!second && first !== second, settingsOpened: opened, settingsClosed: closed };
 }
 
 export function runSmoke(win: BrowserWindow, appData: AppData): void {
@@ -156,6 +163,7 @@ async function statusAndSnap(win: BrowserWindow, js: (code: string) => Promise<a
   await js('window.__hiveMapIdle(true)'); // as if nothing were worked on
   await js(`document.querySelector('${snap}').click()`);
   await wait(4500);
+  await until(js, 'window.__hiveMapState().queen.laying'); // files the live vault gained just now are built first
   const laying = await js('window.__hiveMapState().queen.laying');
   await shot(`${VERSION_LABEL}-queen-laying.png`);
   await js(`document.querySelector('${snap}').click()`);
@@ -167,6 +175,11 @@ async function statusAndSnap(win: BrowserWindow, js: (code: string) => Promise<a
   await wait(200);
   const says = await js("(() => { const c = document.querySelector('.status-now .needs-you'); return { mark: !!document.querySelector('.queen-mark'), card: !!c && document.activeElement === c, text: c?.innerText.slice(0, 200) ?? '' }; })()");
   await shot(`${VERSION_LABEL}-suggest-card.png`);
+  await js('window.__hiveMapUnderMark(true)'); // V1.9.11: the queen crosses the button and is drawn on top of it
+  await wait(600);
+  const overMark = await js("(() => { const c = document.querySelector('.queen-over'); return !!c && c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some((v, i) => i % 4 === 3 && v > 200); })()");
+  await shot(`${VERSION_LABEL}-bee-over-button.png`);
+  await js('window.__hiveMapUnderMark(false)');
   await js("document.querySelector('.says-all')?.click()");
   await wait(300);
   const suggested = await js("document.querySelectorAll('.says-list li').length");
@@ -228,7 +241,7 @@ async function statusAndSnap(win: BrowserWindow, js: (code: string) => Promise<a
     coloured.push(await js("document.querySelectorAll('.code-view [class^=tk-]').length"));
     await shot(`${VERSION_LABEL}-code-${name}.png`);
   }
-  return { coloured, resting, layout, carrying, carried, blinking, cards, share, queen,offFirst,snapped, byHand, went, building, built, laying, says, suggested, suggestLine };
+  return { coloured, resting, layout, carrying, carried, blinking, cards, share, queen,offFirst,snapped, byHand, went, building, built, laying, says, overMark, suggested, suggestLine };
 }
 
 /** V1.4.0: turn the wheel far out, use the fit button, open the heat map. */

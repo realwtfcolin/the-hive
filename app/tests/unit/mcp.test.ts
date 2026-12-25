@@ -29,7 +29,8 @@ const call = async (name: string, args: object = {}): Promise<{ text: string; ba
 };
 
 beforeAll(async () => {
-  put(root, 'a/one.md', '# One\nSee [[two]] and [[nowhere]].\nThe honey recipe is here.\n');
+  put(root, 'a/one.md', '# One\nSee [[two]] and [[nowhere]].\nThe honey recipe is here. ![[sub/photo.png]]\n');
+  put(root, 'sub/photo.png', 'picture'); // an embed of it is not a broken link
   put(root, 'two.md', `---\ntitle: Two\n---\nBack to [[one]]. The api key for honey: ${KEY} is private.\n`);
   put(root, 'lonely.md', 'Nobody links here. honey\n');
   put(root, 'broken.md', '---\ntitle ohne doppelpunkt\n---\n[[two]]\n');

@@ -6,7 +6,7 @@ type Ctx = CanvasRenderingContext2D;
 export type FileType = 'markdown' | 'code' | 'web' | 'picture' | 'data' | 'other';
 export const FILE_TYPES: ReadonlyArray<{ type: FileType; label: string; hint: string }> = [
   { type: 'markdown', label: 'Markdown', hint: 'Lines: .md' },
-  { type: 'code', label: 'Code', hint: 'Angle brackets: .js, .ts, .tsx, .mjs, .cmd and other scripts' },
+  { type: 'code', label: 'Code', hint: 'Angle brackets, with a label for the language (JS, TS, PY …): .js, .ts, .tsx, .mjs, .cmd and other scripts' },
   { type: 'web', label: 'Web, style', hint: 'Rings: .html, .css' },
   { type: 'picture', label: 'Picture', hint: 'Hills and a sun: .svg, .png, .ico' },
   { type: 'data', label: 'Data', hint: 'Dots: .json, .yml, .toml and settings' },
@@ -20,6 +20,14 @@ const ENDINGS: Array<[FileType, RegExp]> = [
   ['data', /\.(jsonc?|jsonl|ya?ml|toml|csv|xml|ini|lock|canvas|base)$|(^|\/)\.(gitignore|gitattributes|npmrc|editorconfig|env[^/]*)$/i],
 ];
 export const typeOf = (name: string): FileType => ENDINGS.find(([, r]) => r.test(name))?.[0] ?? 'other';
+
+/** The short language label of a code file, by ending; every ending of the code kind above is here. */
+const LANGUAGES: Readonly<Record<string, string>> = {
+  js: 'JS', mjs: 'JS', cjs: 'JS', jsx: 'JSX', ts: 'TS', mts: 'TS', cts: 'TS', tsx: 'TSX', py: 'PY', ps1: 'PS1', cmd: 'CMD', bat: 'BAT',
+  sh: 'SH', vbs: 'VBS', java: 'JAVA', kt: 'KT', rs: 'RS', go: 'GO', c: 'C', cpp: 'C++', h: 'H', cs: 'C#', lua: 'LUA', sql: 'SQL',
+};
+/** '' for a file that is not code. */
+export const languageOf = (name: string): string => (typeOf(name) === 'code' ? LANGUAGES[name.slice(name.lastIndexOf('.') + 1).toLowerCase()] ?? '' : '');
 
 function strokes(g: Ctx, R: number, width: number, colour: string, lines: number[][]): void {
   g.lineCap = g.lineJoin = 'round';
@@ -89,7 +97,7 @@ export function drawPattern(g: Ctx, R: number, c: Rgb, type: FileType, bold: boo
 }
 
 /** The mark under the name, close up. Project stamp above, file type below. */
-export function drawMark(g: Ctx, R: number, c: Rgb, type: FileType): void {
+export function drawMark(g: Ctx, R: number, c: Rgb, type: FileType, lang = ''): void {
   if (type === 'other') return;
   const ink = css(tone(c, -0.88), 0.9);
   g.save();
@@ -97,11 +105,18 @@ export function drawMark(g: Ctx, R: number, c: Rgb, type: FileType): void {
   g.fillStyle = css(tone(c, 0.62));
   g.strokeStyle = css(tone(c, -0.6), 0.8);
   g.lineWidth = R * 0.02;
+  g.font = `800 ${R * 0.19}px 'Inter Hive', 'Segoe UI', sans-serif`;
+  const w = lang ? Math.max(R * 0.38, g.measureText(lang).width + R * 0.14) : R * 0.38; // the badge grows to fit the label
   g.beginPath();
-  g.roundRect(-R * 0.19, -R * 0.115, R * 0.38, R * 0.23, R * 0.07);
+  g.roundRect(-w / 2, -R * 0.115, w, R * 0.23, R * 0.07);
   g.fill();
   g.stroke();
-  if (type === 'markdown') strokes(g, R, 0.03, ink, [[-0.1, -0.055, 0.1, -0.055], [-0.1, 0, 0.1, 0], [-0.1, 0.055, 0.03, 0.055]]);
+  if (lang) {
+    g.fillStyle = ink;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(lang, 0, R * 0.01);
+  } else if (type === 'markdown') strokes(g, R, 0.03, ink, [[-0.1, -0.055, 0.1, -0.055], [-0.1, 0, 0.1, 0], [-0.1, 0.055, 0.03, 0.055]]);
   else if (type === 'code') strokes(g, R, 0.032, ink, [[-0.06, -0.06, -0.12, 0, -0.06, 0.06], [0.06, -0.06, 0.12, 0, 0.06, 0.06], [0.02, -0.065, -0.02, 0.065]]);
   else if (type === 'web') (ring(g, R, 0.066, 0.028, ink), dots(g, R, 0.026, ink, [[0, 0]]));
   else if (type === 'picture') (strokes(g, R, 0.032, ink, [[-0.13, 0.06, -0.05, -0.03, 0.01, 0.04, 0.05, 0, 0.13, 0.06]]), dots(g, R, 0.026, ink, [[0.07, -0.055]]));

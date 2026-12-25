@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import { contextCost } from '../main/core/context-cost';
 import { buildGraph, type GraphData } from '../main/core/graph-builder';
 import { buildLinkIndex, resolveLink } from '../main/core/links';
-import { listProblems } from '../main/core/problems';
+import { danglingLinks, listProblems } from '../main/core/problems';
 import { buildIndex, search, type SearchDoc, type SearchIndex } from '../main/core/search';
 import { VaultDocs } from '../main/core/vault-docs';
 
@@ -96,7 +96,8 @@ export class Tools {
 
   private async links(a: Args): Promise<string> {
     const asked = inVault(text(a, 'note', true));
-    const notes = (await this.docs()).filter((d) => d.text !== undefined && /\.md$/i.test(d.rel));
+    const docs = await this.docs();
+    const notes = docs.filter((d) => d.text !== undefined && /\.md$/i.test(d.rel));
     this.graph ??= buildGraph(notes.map((d) => ({ id: d.rel, relPath: d.rel, text: d.text! })));
     const g = this.graph;
     const names = buildLinkIndex(g.notes.map((n) => ({ id: n.id, relPath: n.relPath, name: n.name })));
@@ -105,7 +106,7 @@ export class Tools {
     const id = found.id;
     const real = g.edges.filter((e) => e.kind === 'wikilink' || e.kind === 'index');
     const list = (title: string, all: string[]): string => (all.length ? `${title} (${all.length}):\n${lines([...new Set(all)].sort().map((r) => `- ${one(r)}`), 40, '')}` : `${title}: none`);
-    const broken = g.dangling.filter((d) => d.from === id).map((d) => d.target);
+    const broken = danglingLinks(docs).filter((d) => d.from === id).map((d) => d.target);
     return [
       one(id) + (found.ambiguous ? ` (also: ${found.candidates.slice(1, 4).map(one).join(', ')})` : ''),
       list('Linked from', real.filter((e) => e.to === id).map((e) => e.from)),

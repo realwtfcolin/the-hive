@@ -9,6 +9,7 @@ import { drawCarries, type CellLook } from './carry-art';
 import { Activity } from './activity';
 import { drawBackground } from './background';
 import { drawBees, drawQueen } from './bee-art';
+import { drawOverMark } from './queen-over';
 import { BeeCatcher, type HeldBee } from './bee-catch';
 import { beeSounds } from '../sound/bee-sounds';
 import { play } from '../sound/sound';
@@ -326,6 +327,8 @@ export class Painter {
 
   /** V1.8.3: the small marker on her, moved in the same frame as she is. */
   marker: HTMLElement | null = null;
+  markerOver: HTMLCanvasElement | null = null; // V1.9.11: the bees on top of that button
+  demoUnder = false; // ui-smoke: the button lies under the queen
   private markerAt: Rect | null = null;
 
   private placeMarker(): void {
@@ -334,7 +337,8 @@ export class Painter {
     const x = (this.queen.x - this.view.x) * this.view.k + this.w / 2;
     const y = (this.queen.y - this.view.y) * this.view.k + this.h / 2;
     const seen = x > 0 && y > 0 && x < this.w && y < this.h;
-    const [mx, my] = seen ? [Math.round(x + 12), Math.round(y - 34)] : [24, Math.round(this.h - 96)]; // off screen: low on the left
+    const [dx, dy] = this.demoUnder ? [6, -18] : [12, -34];
+    const [mx, my] = seen ? [Math.round(x + dx), Math.round(y + dy)] : [24, Math.round(this.h - 96)]; // off screen: low on the left
     this.markerAt = [mx, my, 28, 24];
     const to = `translate(${mx}px, ${my}px)`;
     if (el.style.transform !== to) el.style.transform = to;
@@ -621,6 +625,12 @@ export class Painter {
     // Last of all: every bee flies above every word on the map, her own messages included.
     drawBees(g, this.swarm, this.view, this.w, this.h, this.dpr, now, still);
     drawQueen(g, this.queen, this.view, this.w, this.h, this.dpr, now, still);
+    if (this.marker && this.markerOver && this.markerAt) {
+      drawOverMark(this.markerOver, this.marker, this.markerAt[0], this.markerAt[1], this.dpr, (top) => {
+        drawBees(top, this.swarm, this.view, this.w, this.h, this.dpr, now, still);
+        drawQueen(top, this.queen, this.view, this.w, this.h, this.dpr, now, still);
+      });
+    }
     this.el.dataset.scale = this.view.k.toFixed(5);
 
     const [lo, hi] = this.bounds ? zoomRange(this.bounds, this.w, this.h) : [0, Infinity];

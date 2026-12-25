@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="rim" x1="0.15" y1="0.05" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#FFE438"/>
+      <stop offset="0.45" stop-color="#F5A800"/>
+      <stop offset="1" stop-color="#C67A0C"/>
+    </linearGradient>
+    <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2A1402"/>
+      <stop offset="1" stop-color="#5A2E04"/>
+    </linearGradient>
+    <linearGradient id="honey" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFC21A"/>
+      <stop offset="1" stop-color="#FFEE8C"/>
+    </linearGradient>
+    <clipPath id="cell"><path d="M256 126 368.6 191V321L256 386 143.4 321V191Z"/></clipPath>
+  </defs>
+  <!-- dark edge: holds the shape on a light taskbar -->
+  <path d="M256 20 460.4 138V374L256 492 51.6 374V138Z" fill="#462200" stroke="#462200" stroke-width="24" stroke-linejoin="round"/>
+  <!-- raised wax rim: holds the shape on a dark taskbar -->
+  <path d="M256 40 443.1 148V364L256 472 68.9 364V148Z" fill="url(#rim)" stroke="url(#rim)" stroke-width="12" stroke-linejoin="round"/>
+  <!-- light on the two edges that face the upper left -->
+  <path d="M83 350V156L256 56" fill="none" stroke="#FFF0BE" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- cell wall going down -->
+  <path d="M256 102 389.4 179V333L256 410 122.6 333V179Z" fill="url(#wall)" stroke="#462200" stroke-width="8" stroke-linejoin="round"/>
+  <!-- honey pool, one slow wave -->
+  <g clip-path="url(#cell)">
+    <path d="M130 214C176 176 216 190 256 220S338 254 382 214V400H130Z" fill="url(#honey)"/>
+    <path d="M130 214C176 176 216 190 256 220S338 254 382 214" fill="none" stroke="#FFFBE8" stroke-width="12"/>
+    <circle cx="306" cy="296" r="13" fill="none" stroke="#C67A0C" stroke-width="6"/>
+    <circle cx="272" cy="334" r="8" fill="#C67A0C"/>
+  </g>
+</svg>

@@ -7,7 +7,20 @@ import { buildId, relaunchArgs, watchBuild } from '../../src/main/core/app-build
 // @ts-expect-error plain script without types
 import { clearStamp, writeStamp } from '../../scripts/build-stamp.mjs';
 // @ts-expect-error plain script without types
-import { tidyShots } from '../../scripts/smoke-moves.mjs';
+import { keepShots, tidyShots } from '../../scripts/smoke-moves.mjs';
+// @ts-expect-error plain script without types
+import { readIco } from '../../scripts/make-icon.mjs';
+
+describe('app icon', () => {
+  it('build/icon.ico holds a PNG of every size Windows asks for', () => {
+    const images: { size: number; png: Buffer }[] = readIco(fs.readFileSync(path.join(__dirname, '../../build/icon.ico')));
+    expect(images.map((i) => i.size)).toEqual([16, 24, 32, 48, 64, 128, 256]);
+    for (const { size, png } of images) {
+      expect(png.subarray(1, 4).toString()).toBe('PNG');
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([size, size]);
+    }
+  });
+});
 
 const made: string[] = [];
 function dist(): string {
@@ -68,6 +81,54 @@ describe('old test screenshots', () => {
     const done = tidyShots(d, () => ({ ok: false, msg: 'Refused' }));
     expect(done.moved).toBe(0);
     expect(done.refused).toHaveLength(1);
+  });
+});
+
+describe('which test screenshots a run keeps', () => {
+  const all = ['V1.9.9-code-ts.png', 'V1.9.9-heat-map.png', 'V1.9.9-sample.png'];
+  function folders(): { from: string; to: string } {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'hive-keep-'));
+    made.push(d);
+    const from = path.join(d, 'staging');
+    const to = path.join(d, 'ui-smoke');
+    fs.mkdirSync(from);
+    for (const f of all) fs.writeFileSync(path.join(from, f), 'x');
+    return { from, to };
+  }
+  const listed = (d: string): string[] => (fs.existsSync(d) ? fs.readdirSync(d).sort() : []);
+
+  it('keeps only the listed pictures when every check passed', () => {
+    const { from, to } = folders();
+    expect(keepShots(from, to, ['code-ts'], true)).toMatchObject({ kept: 1, unmatched: [] });
+    expect(listed(to)).toEqual(['V1.9.9-code-ts.png']);
+  });
+
+  it('keeps none for an empty or missing list, and never matches on the version', () => {
+    const { from, to } = folders();
+    expect(keepShots(from, to, [], true).kept).toBe(0);
+    expect(keepShots(from, to, undefined, true).kept).toBe(0);
+    expect(keepShots(from, to, ['1.9'], true).unmatched).toEqual(['1.9']);
+  });
+
+  it('keeps the whole set when a check failed', () => {
+    const { from, to } = folders();
+    expect(keepShots(from, to, ['code-ts'], false).kept).toBe(3);
+    expect(listed(to)).toEqual(all);
+  });
+
+  it('keeps the whole set and reports a listed name that matches no picture', () => {
+    const { from, to } = folders();
+    expect(keepShots(from, to, ['heat', 'nothing'], true)).toMatchObject({ kept: 3, unmatched: ['nothing'] });
+    expect(listed(to)).toEqual(all);
+  });
+
+  it('moves away what an earlier failed run of this version left, on a pass', () => {
+    const { from, to } = folders();
+    keepShots(from, to, [], false);
+    fs.writeFileSync(path.join(to, 'V1.9.8-heat-map.png'), 'x');
+    const moved: string[] = [];
+    keepShots(from, to, ['heat'], true, (file: string) => (moved.push(path.basename(file)), { ok: true }));
+    expect(moved.sort()).toEqual(['V1.9.9-code-ts.png', 'V1.9.9-sample.png']);
   });
 });
 

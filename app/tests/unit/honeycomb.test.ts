@@ -6,9 +6,10 @@ import {
   buildHoneycomb, cellXY, contrast, countMap, depthFill, edgeBetween, HEX_LABEL, HEX_SIZE, legendEntries, luminance,
   growOrder, hexShape, pixelToAxial, projectKey, type HoneyMap,
 } from '../../src/renderer/panes/honeycomb-layout';
+import { hiveFor } from '../../src/renderer/honey/hive-shape';
 import { evolveHoneycomb } from '../../src/renderer/panes/honeycomb-live';
 import { Activity, SHOW_MS } from '../../src/renderer/honey/activity';
-import { typeOf } from '../../src/renderer/honey/file-types';
+import { languageOf, typeOf } from '../../src/renderer/honey/file-types';
 import { VARIANTS, variantFor, vary } from '../../src/renderer/honey/variety';
 import { cellUnder } from '../../src/renderer/honey/placement';
 import type { TreeNode } from '../../src/renderer/app/types';
@@ -301,6 +302,47 @@ describe('merged honeycomb (R12b)', () => {
     }
   }, 60000);
 
+  it('is taller than it is wide, like a beehive, for small and large trees (V1.10.0)', () => {
+    const tree = (projects: number, folders: number, each: number): TreeNode => folder('v', [
+      folder('Projects', Array.from({ length: projects }, (_, p) => folder(`P${p}`, [
+        ...files(each + p), ...Array.from({ length: folders }, (__, i) => folder(`f${i}`, files((i * 7 + p * 3) % (each * 2)))),
+      ]))),
+      ...files(4),
+    ]);
+    const maps: Array<[string, HoneyMap]> = [
+      ['small', buildHoneycomb(tree(3, 3, 5))], ['middle', buildHoneycomb(tree(5, 8, 10))], ['large', buildHoneycomb(tree(7, 25, 16))], ['vault', vaultMap],
+    ];
+    const span = (v: number[]): number => v.reduce((a, b) => Math.max(a, b)) - v.reduce((a, b) => Math.min(a, b)) + 2 * HEX_SIZE;
+    const got = maps.map(([name, m]) => {
+      const at = m.cells.map(cellXY);
+      const h = hiveFor(at);
+      return { name, cells: m.cells.length, map: span(at.map((p) => p[0])) / span(at.map((p) => p[1])), hive: h.a / h.b };
+    });
+    for (const g of got) {
+      expect(g.map, JSON.stringify(got)).toBeLessThanOrEqual(0.85);
+      expect(g.hive, JSON.stringify(got)).toBeLessThanOrEqual(0.85);
+    }
+  }, 60000);
+
+  it('keeps every project where it was when a change does not fit and the map is laid out afresh (V1.10.0)', () => {
+    const middle = (m: HoneyMap, project: string): [number, number] => {
+      const at = m.cells.filter((c) => m.projects[c.project].key === project).map(cellXY);
+      return [at.reduce((n, p) => n + p[0], 0) / at.length, at.reduce((n, p) => n + p[1], 0) / at.length];
+    };
+    const same = buildHoneycomb(vaultTree.root, [], vaultMap);
+    expect(same.cells.map((c) => `${c.rel}@${c.q},${c.r}`)).toEqual(vaultMap.cells.map((c) => `${c.rel}@${c.q},${c.r}`));
+    for (const grows of vaultMap.projects.filter((p) => p.cells > 0 && p.key)) {
+      let tree: TreeNode = vaultTree.root;
+      for (let i = 0; i < 4; i++) tree = addFile(tree, grows.key, `00${i} new.md`);
+      const m = buildHoneycomb(tree, [], vaultMap);
+      expect(regionCheck(m).connected).toBe(true);
+      for (const p of vaultMap.projects.filter((x) => x.cells > 0)) {
+        const [a, b] = [middle(vaultMap, p.key), middle(m, p.key)];
+        expect(Math.hypot(a[0] - b[0], a[1] - b[1]) / HEX_SIZE, `${p.name} moved when ${grows.name} grew`).toBeLessThan(12);
+      }
+    }
+  }, 60000);
+
   it('packs every folder as a compact hexagon of exactly its own hexes, without spare ones (V1.2.0)', () => {
     for (let n = 1; n <= 200; n++) {
       const shape = hexShape(n);
@@ -344,6 +386,12 @@ describe('merged honeycomb (R12b)', () => {
   it('knows the kind of a file from its name (V1.2.1)', () => {
     const names = ['a/README.md', 'x.test.ts', 'x.mjs', 'Run.cmd', 'x.css', 'x.html', 'x.svg', 'x.PNG', 'x.json', 'a/.gitignore', 'x.js.bak', 'x.log', 'LICENSE'];
     expect(names.map(typeOf)).toEqual(['markdown', 'code', 'code', 'code', 'web', 'web', 'picture', 'picture', 'data', 'data', 'other', 'other', 'other']);
+  });
+
+  it('labels a code file with its language (V1.9.7)', () => {
+    const table = { js: 'JS', mjs: 'JS', cjs: 'JS', jsx: 'JSX', ts: 'TS', mts: 'TS', cts: 'TS', tsx: 'TSX', py: 'PY', ps1: 'PS1', cmd: 'CMD', bat: 'BAT', sh: 'SH', vbs: 'VBS', java: 'JAVA', kt: 'KT', rs: 'RS', go: 'GO', c: 'C', cpp: 'C++', h: 'H', cs: 'C#', lua: 'LUA', sql: 'SQL' };
+    for (const [end, label] of Object.entries(table)) expect(languageOf(`a/x.${end}`), end).toBe(label);
+    expect(['X.PS1', 'README.md', 'x.css', 'x.json', 'LICENSE'].map(languageOf)).toEqual(['PS1', '', '', '', '']);
   });
 
   it('maps a hex centre back to its own cell', () => {
